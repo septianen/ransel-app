@@ -53,7 +53,7 @@ private class VotingGroup(val tripId: String, val owner: Session, val editor: Se
 private suspend fun Api.group(): VotingGroup {
     val owner = session()
     val tripId = UUID.randomUUID().toString()
-    post("/trips", tripJson(tripId, title = "Bali 4 hari"))
+    post("/trips", tripJson(tripId, title = "Bali 4 hari", start = OPEN_TRIP_START, end = OPEN_TRIP_END))
     signUp(displayName = "Dinda")
     val editor = session()
     signUp(displayName = "Raka")
@@ -98,7 +98,7 @@ class VotingRoutesTest {
     @Test
     fun aSoloTripSearchSavesDirectlyWithoutARound() = apiTest(ai = ai) {
         val tripId = UUID.randomUUID().toString()
-        post("/trips", tripJson(tripId))
+        post("/trips", tripJson(tripId, start = OPEN_TRIP_START, end = OPEN_TRIP_END))
         val data = post("/recommendations", search(tripId)).data().jsonObject
         assertNull(data["roundId"]?.jsonPrimitive?.content?.takeIf { it != "null" })
         assertEquals(0, get("/trips/$tripId/rounds").data().jsonArray.size)
