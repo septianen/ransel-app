@@ -162,7 +162,7 @@ class Phase1FlowTests {
         rule.setContent {
             IrisTheme {
                 ItineraryTab(
-                    trip = trip, onAddActivity = {}, onOpenActivity = {},
+                    trip = trip, onAddActivity = {}, onOpenActivity = {}, onEditActivity = {},
                     viewModel = ItineraryViewModel(trip, itinerary, prefs),
                 )
             }

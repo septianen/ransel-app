@@ -83,6 +83,7 @@ fun TripScreen(
     onOpenSwipe: () -> Unit,
     onAddActivity: (dayDate: String?) -> Unit,
     onOpenActivity: (itemId: String) -> Unit,
+    onEditActivity: (itemId: String) -> Unit,
     /** "Isi lokasi" on the day's mini map: the activity's form with the place picker open. */
     onFillLocation: ((itemId: String) -> Unit)? = null,
     /** Opens one voting round, from "Perlu tindakanmu" or the Group tab's lists (the OWNER sees the result of a closed round). */
@@ -262,7 +263,7 @@ fun TripScreen(
                             },
                         )
                         TripTab.ITINERARY -> ItineraryTab(
-                            current, onAddActivity, onOpenActivity,
+                            current, onAddActivity, onOpenActivity, onEditActivity,
                             onFillLocation = onFillLocation,
                             onExplore = if (signedIn) ({ startExplore() }) else null,
                             explorePending = explorePending,

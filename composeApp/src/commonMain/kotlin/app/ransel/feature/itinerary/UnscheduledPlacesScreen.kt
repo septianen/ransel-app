@@ -24,14 +24,15 @@ import ransel.composeapp.generated.resources.itinerary_unscheduled_places
 
 /**
  * All unscheduled places of the trip as a screen of their own (owner, 27 Oct 2026; a dialog on wide web): tap a place
- * to open its form, the calendar button schedules it, and "Jadwalkan otomatis" sits at the bottom. Closes itself once
- * the last place has left the box.
+ * to open its form (viewers: details), the info icon opens details, the calendar button schedules it, and
+ * "Jadwalkan otomatis" sits at the bottom. Closes itself once the last place has left the box.
  */
 @Composable
 fun UnscheduledPlacesScreen(
     items: List<ItineraryItemDto>,
     onDismiss: () -> Unit,
     onOpen: (ItineraryItemDto) -> Unit,
+    onOpenDetail: (ItineraryItemDto) -> Unit,
     onSchedule: (ItineraryItemDto) -> Unit,
     onAutoSchedule: (() -> Unit)?,
     canEdit: Boolean = true,
@@ -56,6 +57,8 @@ fun UnscheduledPlacesScreen(
                     item = item,
                     onOpen = { onOpen(item) },
                     onSchedule = if (canEdit) ({ onSchedule(item) }) else null,
+                    onOpenDetail = { onOpenDetail(item) },
+                    canEdit = canEdit,
                 )
             }
         }
