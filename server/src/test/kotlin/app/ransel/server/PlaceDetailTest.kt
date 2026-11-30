@@ -85,7 +85,7 @@ class PlaceDetailTest {
         """{"tripId":"$tripId","priceLevel":"MEDIUM","interests":["NATURE"],"extraInterests":[],"style":"SANTAI","newSearch":true,"excludePlaceIds":[]}"""
 
     private suspend fun Api.trip(): String =
-        UUID.randomUUID().toString().also { post("/trips", tripJson(it, start = "2026-11-20", end = "2026-11-23", destination = "Bali")) }
+        UUID.randomUUID().toString().also { post("/trips", tripJson(it, start = OPEN_TRIP_START, end = OPEN_TRIP_END, destination = "Bali")) }
 
     @Test
     fun searchCarriesTheDetailTextAndTheItineraryCanReopenItWithoutAnotherLlmCall() {

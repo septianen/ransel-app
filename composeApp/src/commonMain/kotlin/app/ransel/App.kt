@@ -952,6 +952,7 @@ private fun NavGraphBuilder.trips(navController: NavHostController, signedIn: ()
             onOpenSwipe = { navController.navigate(SwipeRoute(route.tripId)) },
             onAddActivity = { day -> navController.navigate(ActivityFormRoute(route.tripId, null, day)) },
             onOpenActivity = { id -> navController.navigate(ActivityDetailRoute(route.tripId, id)) },
+            onEditActivity = { id -> navController.navigate(ActivityFormRoute(route.tripId, id, null)) },
             onFillLocation = { id -> navController.navigate(ActivityFormRoute(route.tripId, id, null, openPlace = true)) },
             onOpenRound = { roundId, showResult -> navController.navigate(VoteRoute(route.tripId, roundId, showResult)) },
             onOpenVotingHistory = { navController.navigate(app.ransel.navigation.VotingHistoryRoute(route.tripId)) },

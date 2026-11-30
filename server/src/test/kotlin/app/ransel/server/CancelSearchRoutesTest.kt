@@ -70,7 +70,9 @@ class CancelSearchRoutesTest {
     private val llm = GatedLlm()
     private val ai get() = AiServices(llm, CancelTestPlaces())
 
-    private suspend fun Api.newTrip() = UUID.randomUUID().toString().also { post("/trips", tripJson(it, title = "Bali 4 hari")) }
+    private suspend fun Api.newTrip() = UUID.randomUUID().toString().also {
+        post("/trips", tripJson(it, title = "Bali 4 hari", start = OPEN_TRIP_START, end = OPEN_TRIP_END))
+    }
 
     @Test
     fun aCancelWhileTheModelWorksStopsTheSearchAndChargesNothing() = apiTest(ai = ai) {

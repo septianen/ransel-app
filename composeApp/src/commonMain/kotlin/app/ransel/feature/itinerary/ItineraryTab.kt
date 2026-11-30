@@ -182,7 +182,6 @@ import app.ransel.shared.dto.PollDto
 import app.ransel.ui.components.DatePollCard
 import app.ransel.ui.preview.IrisPreview
 import org.jetbrains.compose.ui.tooling.preview.Preview
-import ransel.composeapp.generated.resources.place_detail_open
 import ransel.composeapp.generated.resources.itinerary_explore_ai
 import ransel.composeapp.generated.resources.itinerary_day_chip
 import ransel.composeapp.generated.resources.itinerary_day_heading
@@ -205,7 +204,9 @@ import ransel.composeapp.generated.resources.map_intercity
 import ransel.composeapp.generated.resources.map_intercity_no_time
 import ransel.composeapp.generated.resources.reorder_unchanged
 import ransel.composeapp.generated.resources.travel_until
+import ransel.composeapp.generated.resources.activity_detail_edit_cd
 import ransel.composeapp.generated.resources.activity_detail_open_cd
+import androidx.compose.ui.semantics.Role
 
 /** Itinerary tab of a trip: day chips, the day's timeline (drag to reorder), Unscheduled box, FAB. */
 @Composable
@@ -213,6 +214,7 @@ fun ItineraryTab(
     trip: TripDto,
     onAddActivity: (dayDate: String?) -> Unit,
     onOpenActivity: (itemId: String) -> Unit,
+    onEditActivity: (itemId: String) -> Unit,
     modifier: Modifier = Modifier,
     onExplore: (() -> Unit)? = null,
     /** This trip has an unfinished swipe session: the "Cari inspirasi dengan AI" entry shows its dot (PRD v0.8). */
@@ -275,6 +277,7 @@ fun ItineraryTab(
                 onMoveToDay = viewModel::moveToDay,
                 onAddActivity = { onAddActivity(state.selectedDay?.toString()) },
                 onOpenActivity = onOpenActivity,
+                onEditActivity = onEditActivity,
                 canEdit = canEdit,
                 mainMode = trip.effectiveMainTravelMode(),
                 ownVehicle = app.ransel.shared.domain.isOwnVehicle(trip.departureMode),
@@ -317,6 +320,7 @@ private fun ItineraryContent(
     onMoveToDay: (String, LocalDate) -> Unit,
     onAddActivity: () -> Unit,
     onOpenActivity: (String) -> Unit,
+    onEditActivity: (String) -> Unit,
     canEdit: Boolean,
     mainMode: MainTravelMode,
     ownVehicle: Boolean,
@@ -328,6 +332,12 @@ private fun ItineraryContent(
     onFillLocation: ((String) -> Unit)? = null,
     snackbar: SnackbarHostState,
 ) {
+    fun openItem(id: String, tap: ItineraryItemTap) {
+        when (itineraryItemDestination(canEdit, tap)) {
+            ItineraryItemDestination.Detail -> onOpenActivity(id)
+            ItineraryItemDestination.Edit -> onEditActivity(id)
+        }
+    }
     if (state.undated) {
         // no days yet: the date poll, a line about it and the ideas; the + adds an unscheduled idea
         Box(Modifier.fillMaxSize()) {
@@ -336,7 +346,9 @@ private fun ItineraryContent(
                 datePoll = state.datePoll?.takeIf { onOpenPoll != null },
                 datePollMine = state.datePoll?.createdByMemberId?.let { it == viewModel.myMemberId } == true,
                 onOpenPoll = { id -> onOpenPoll?.invoke(id) },
-                onOpenItem = { onOpenActivity(it.id) },
+                onOpenItem = { openItem(it.id, ItineraryItemTap.Card) },
+                onOpenDetail = { openItem(it.id, ItineraryItemTap.Info) },
+                canEdit = canEdit,
             )
             if (canEdit) {
                 IconFab(
@@ -534,7 +546,9 @@ private fun ItineraryContent(
                     UnscheduledBox(
                         items = state.unscheduled,
                         onSeeAll = { showUnscheduled = true },
-                        onOpen = { onOpenActivity(it.id) },
+                        onOpen = { openItem(it.id, ItineraryItemTap.Card) },
+                        onOpenDetail = { openItem(it.id, ItineraryItemTap.Info) },
+                        canEdit = canEdit,
                         onSchedule = if (canEdit) ({ scheduleItemId = it.id }) else null,
                         onAutoSchedule = if (canEdit && state.unscheduled.size >= 2) {
                             {
@@ -595,7 +609,8 @@ private fun ItineraryContent(
                         onBeginDrag = viewModel::beginDrag,
                         onEndDrag = viewModel::endDrag,
                         flashingIds = state.flashingIds,
-                        onEdit = onOpenActivity,
+                        onOpen = { openItem(it, ItineraryItemTap.Card) },
+                        onOpenDetail = { openItem(it, ItineraryItemTap.Info) },
                         canEdit = canEdit,
                         onExplore = onExplore,
                         explorePending = explorePending,
@@ -650,7 +665,11 @@ private fun ItineraryContent(
             // the form is another screen: close the list first, or it would stay on top of it
             onOpen = {
                 showUnscheduled = false
-                onOpenActivity(it.id)
+                openItem(it.id, ItineraryItemTap.Card)
+            },
+            onOpenDetail = {
+                showUnscheduled = false
+                openItem(it.id, ItineraryItemTap.Info)
             },
             onSchedule = { scheduleItemId = it.id },
             onAutoSchedule = if (canEdit && state.unscheduled.size >= 2) {
@@ -811,7 +830,8 @@ private fun DaySection(
     onBeginDrag: () -> Unit,
     onEndDrag: () -> Unit,
     flashingIds: Set<String>,
-    onEdit: (String) -> Unit,
+    onOpen: (String) -> Unit,
+    onOpenDetail: (String) -> Unit,
     canEdit: Boolean,
     onExplore: (() -> Unit)?,
     explorePending: Boolean,
@@ -917,7 +937,9 @@ private fun DaySection(
                     else -> animatedShift + closeUp
                 },
                 drag = drag,
-                onClick = { onEdit(item.id) },
+                onClick = { onOpen(item.id) },
+                onOpenDetail = { onOpenDetail(item.id) },
+                canEdit = canEdit,
                 pin = pinsById[item.id],
                 // a "–" badge on the rest only when the day has some pins (spec), in every state of the map
                 showPinBadge = pinsById.isNotEmpty() && miniMapSupported,
@@ -1007,6 +1029,8 @@ private fun TimelineRow(
     translationY: Float,
     drag: DayDragState,
     onClick: () -> Unit,
+    onOpenDetail: () -> Unit,
+    canEdit: Boolean,
     pin: MapPin?,
     showPinBadge: Boolean,
     selected: Boolean,
@@ -1108,7 +1132,10 @@ private fun TimelineRow(
                             }
                         }
                     } else {
-                        Modifier.clickable(onClickLabel = stringResource(Res.string.activity_detail_open_cd), onClick = onClick)
+                        Modifier.clickable(
+                            onClickLabel = if (canEdit) stringResource(Res.string.activity_detail_edit_cd) else null,
+                            onClick = onClick,
+                        )
                     },
                 ),
             verticalAlignment = Alignment.CenterVertically,
@@ -1135,6 +1162,7 @@ private fun TimelineRow(
                 )
             }
             app.ransel.ui.components.PendingMarker(item.id)
+            if (!dragging) ActivityDetailButton(onClick = onOpenDetail)
             // No handle: a long press anywhere on the row drags it. Gestures are detected by the container in
             // DaySection (this row moves while dragging).
         }
@@ -1173,8 +1201,29 @@ private fun EmptyDay(title: String, onExplore: (() -> Unit)?, explorePending: Bo
     }
 }
 
-// ── Place detail entry ───────────────────────────────────────────────────────
+// ── Activity details entry ───────────────────────────────────────────────────
 
+/**
+ * Info ("i") on an itinerary card: opens Activity details. Nested [clickable] so the tap does not
+ * also fire the card (edit for editors). 48 dp target; tertiary tint like the AI sparkle.
+ */
+@Composable
+internal fun ActivityDetailButton(onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        // the AI colour, like the sparkle next to the category and the AI cards elsewhere
+        Symbol(
+            Symbols.info,
+            contentDescription = stringResource(Res.string.activity_detail_open_cd),
+            tint = MaterialTheme.colorScheme.tertiary,
+        )
+    }
+}
 
 // ── Unscheduled box ──────────────────────────────────────────────────────────
 
@@ -1183,6 +1232,8 @@ private fun UnscheduledBox(
     items: List<ItineraryItemDto>,
     onSeeAll: (() -> Unit)?,
     onOpen: ((ItineraryItemDto) -> Unit)?,
+    onOpenDetail: ((ItineraryItemDto) -> Unit)?,
+    canEdit: Boolean,
     onSchedule: ((ItineraryItemDto) -> Unit)?,
     onAutoSchedule: (() -> Unit)? = null,
     /** How many rows show; the rest are behind "Lihat semua". */
@@ -1233,6 +1284,8 @@ private fun UnscheduledBox(
                 item,
                 onOpen = onOpen?.let { open -> { open(item) } },
                 onSchedule = onSchedule?.let { schedule -> { schedule(item) } },
+                onOpenDetail = onOpenDetail?.let { open -> { open(item) } },
+                canEdit = canEdit,
             )
         }
         if (onAutoSchedule != null) {
@@ -1255,6 +1308,8 @@ internal fun UndatedItineraryContent(
     datePollMine: Boolean,
     onOpenPoll: (pollId: String) -> Unit,
     onOpenItem: ((ItineraryItemDto) -> Unit)?,
+    onOpenDetail: ((ItineraryItemDto) -> Unit)? = null,
+    canEdit: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -1276,6 +1331,8 @@ internal fun UndatedItineraryContent(
             items = unscheduled,
             onSeeAll = null,
             onOpen = onOpenItem,
+            onOpenDetail = onOpenDetail,
+            canEdit = canEdit,
             onSchedule = null,
             limit = Int.MAX_VALUE,
             emptyText = stringResource(Res.string.itinerary_undated_empty),
@@ -1346,6 +1403,8 @@ internal fun UnscheduledRow(
     item: ItineraryItemDto,
     onOpen: (() -> Unit)?,
     onSchedule: (() -> Unit)?,
+    onOpenDetail: (() -> Unit)? = null,
+    canEdit: Boolean = false,
 ) {
     Row(
         Modifier
@@ -1353,7 +1412,11 @@ internal fun UnscheduledRow(
             .clip(IrisShape.md)
             .then(
                 if (onOpen != null) {
-                    Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = stringResource(Res.string.activity_detail_open_cd), onClick = onOpen)
+                    Modifier.clickable(
+                        role = Role.Button,
+                        onClickLabel = if (canEdit) stringResource(Res.string.activity_detail_edit_cd) else null,
+                        onClick = onOpen,
+                    )
                 } else {
                     Modifier
                 },
@@ -1389,12 +1452,14 @@ internal fun UnscheduledRow(
         if (onSchedule != null) {
             // icon only (owner, 27 Oct 2026): the title needs the room; the label is for screen readers
             Box(
-                Modifier.size(40.dp).clip(CircleShape).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onSchedule),
+                Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onSchedule),
                 contentAlignment = Alignment.Center,
             ) {
                 Symbol(Symbols.eventAvailable, contentDescription = stringResource(Res.string.itinerary_schedule), tint = MaterialTheme.colorScheme.primary)
             }
         }
+        // last, at the right edge (owner, 27 Oct 2026)
+        if (onOpenDetail != null) ActivityDetailButton(onClick = onOpenDetail)
     }
 }
 
