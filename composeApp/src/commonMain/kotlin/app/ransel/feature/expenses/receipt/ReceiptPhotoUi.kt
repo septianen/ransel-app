@@ -219,9 +219,10 @@ fun ReceiptPhotoSection(
             val description = stringResource(Res.string.receipt_photo_description, title)
             val replaceLabel = stringResource(Res.string.receipt_photo_replace)
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 104.dp).clip(IrisShape.lg).border(1.dp, scheme.outlineVariant, IrisShape.lg).padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().heightIn(min = 104.dp).clip(IrisShape.lg).border(1.dp, scheme.outlineVariant, IrisShape.lg)
+                    .padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 0.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.Top,
             ) {
                 // Padded wrap so the 48 dp target is inside hit bounds; circle still 4 dp past the corner.
                 Box {
@@ -244,7 +245,7 @@ fun ReceiptPhotoSection(
                         }
                     }
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.weight(1f).height(80.dp), verticalArrangement = Arrangement.Center) {
                     Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(
                         // "Gagal diunggah · Coba lagi": the line itself is the retry
