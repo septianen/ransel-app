@@ -226,7 +226,7 @@ fun ReceiptPhotoSection(
             ) {
                 Box(Modifier.padding(end = 4.dp, bottom = 4.dp)) {
                     PhotoThumbnail(
-                        bitmap, 64.dp, 80.dp, IrisShape.sm,
+                        bitmap, 80.dp, 80.dp, IrisShape.md,
                         Modifier.clickable(role = Role.Button) { viewing = true }.semantics { contentDescription = description },
                     )
                     IconButton(
