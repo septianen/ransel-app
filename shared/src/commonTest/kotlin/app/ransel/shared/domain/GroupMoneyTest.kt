@@ -179,6 +179,20 @@ class GroupMoneyTest {
     }
 
     @Test
+    fun itemsTotalNeverGoesNegativeWhenPromoExceedsItemsAndFees() {
+        val items = listOf(
+            ExpenseItemDto("Kopi", 19_000, listOf("a")),
+            ExpenseItemDto("Kopi", 19_000, listOf("b")),
+            ExpenseItemDto("Promo", -50_000, isDiscount = true),
+        )
+        assertEquals(-12_000L, itemsRawTotal(items))
+        assertEquals(0L, itemsTotal(items))
+        val withFee = items + ExpenseItemDto("PB1", 2_000, isTax = true)
+        assertEquals(-10_000L, itemsRawTotal(withFee))
+        assertEquals(0L, itemsTotal(withFee))
+    }
+
+    @Test
     fun stayEstimateFollowsThePriceUnit() {
         assertEquals(6_750_000L, stayEstimateMinor(2_250_000, PollPriceUnit.NIGHT, nights = 3, people = 5))
         assertEquals(2_250_000L, stayEstimateMinor(450_000, PollPriceUnit.PERSON, nights = 3, people = 5))

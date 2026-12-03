@@ -111,8 +111,14 @@ private fun clampSharesNonNegative(shares: Map<String, Long>, target: Long): Map
     return result
 }
 
-/** Total of the receipt lines, for the "items must match the total" check (SPLIT_TOTAL_MISMATCH). */
-fun itemsTotal(items: List<ExpenseItemDto>): Long = items.sumOf { it.amountMinor }
+/** Sum of the receipt lines as stored. A Promo larger than the items and fees is negative. */
+fun itemsRawTotal(items: List<ExpenseItemDto>): Long = items.sumOf { it.amountMinor }
+
+/**
+ * Chargeable total of the receipt lines (Amount / SPLIT_TOTAL_MISMATCH). Never below 0: a Promo cannot take more
+ * than the items and fees, and the saved amount stays a non-negative minor unit.
+ */
+fun itemsTotal(items: List<ExpenseItemDto>): Long = itemsRawTotal(items).coerceAtLeast(0L)
 
 /**
  * Save needs one line that is not tax or discount and costs more than 0. A tax-only or Promo-only receipt, or a
