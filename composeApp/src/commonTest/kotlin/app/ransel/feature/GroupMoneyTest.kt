@@ -601,6 +601,81 @@ class ReceiptTest {
         assertEquals(0L, form.total)
         assertFalse(form.canSave)
         assertTrue(form.totalIsZero)
+        assertFalse(form.totalIsNegative)
+        form.itemSplit.setAmount(2, 50_000)
+        assertEquals(-50_000L, form.itemSplit.lines[2].amountMinor)
+        assertEquals(0L, form.total, "Amount / Total never go below 0")
+        assertEquals(-12_000L, app.ransel.shared.domain.itemsRawTotal(form.lines))
+        assertFalse(form.canSave)
+        assertTrue(form.totalIsNegative)
+        assertFalse(form.totalIsZero, "negative total is not the Rp0 copy")
+    }
+
+    @Test
+    fun kopiKenanganPromoStaysWhenPrintedTotalEqualsTheItems() {
+        val pesanan = ReceiptDraftDto(
+            placeName = "Kopi Kenangan", currency = "IDR",
+            items = listOf(ReceiptLineDto("Kopi", 1, 19_000), ReceiptLineDto("Kopi", 1, 19_000)),
+            discountMinor = 19_000, discountName = "Promo", totalMinor = 38_000, credits = wallet,
+        )
+        val form = ReceiptFormState(pesanan, receiptMembers, "a", "Pajak")
+        assertEquals(0L, form.includedExtrasMinor)
+        assertEquals(listOf("Kopi", "Kopi", "Promo"), form.lines.map { it.name })
+        assertEquals(-19_000L, form.itemSplit.items().last().amountMinor)
+        assertEquals(19_000L, form.total)
+        assertTrue(form.canSave)
+    }
+
+    @Test
+    fun anOversizedPromoOnASavedExpenseBlocksSaveWithItsOwnMessage() {
+        val saved = listOf(
+            ExpenseItemDto("Kopi", 19_000, listOf("a", "b")),
+            ExpenseItemDto("Kopi", 19_000, listOf("a", "b")),
+            ExpenseItemDto("Promo", -50_000, isDiscount = true),
+        )
+        val split = ItemSplit.of(saved, memberIds = listOf("a", "b"))
+        assertEquals(-12_000L, app.ransel.shared.domain.itemsRawTotal(split.lines))
+        assertEquals(0L, app.ransel.shared.domain.itemsTotal(split.lines))
+        assertTrue(split.linesReady())
+        val form = ReceiptFormState(
+            ReceiptDraftDto(
+                currency = "IDR",
+                items = listOf(ReceiptLineDto("Kopi", 1, 19_000), ReceiptLineDto("Kopi", 1, 19_000)),
+                discountMinor = 50_000, discountName = "Promo", totalMinor = 19_000, credits = wallet,
+            ),
+            receiptMembers, "a", "Pajak",
+        )
+        assertEquals(-50_000L, form.itemSplit.lines.last().amountMinor)
+        assertEquals(0L, form.total)
+        assertFalse(form.canSave)
+        assertTrue(form.totalIsNegative)
+        assertFalse(form.totalIsZero)
+        assertTrue(app.ransel.shared.domain.itemsRawTotal(split.lines) < 0L)
+    }
+
+    @Test
+    fun addDiscountOrFeeChoosesMinusOrPlus() {
+        val split = ItemSplit.of(
+            listOf(ExpenseItemDto("Kopi", 19_000, listOf("a", "b"))),
+            memberIds = listOf("a", "b"),
+        )
+        assertTrue(split.addOrFocusDiscount("Promo"))
+        val discountAt = split.discountIndexes.single()
+        assertTrue(split.isDiscount(discountAt))
+        split.setAmount(discountAt, 5_000)
+        assertEquals(-5_000L, split.lines[discountAt].amountMinor)
+        assertTrue(split.addOrFocusFee("PB1"))
+        val feeAt = split.taxIndexes.single()
+        assertTrue(split.isTax(feeAt))
+        split.setAmount(feeAt, 2_000)
+        assertEquals(2_000L, split.lines[feeAt].amountMinor)
+        assertEquals(16_000L, app.ransel.shared.domain.itemsTotal(split.lines))
+    }
+
+    @Test
+    fun aNegativeAmountUsesTheMinusSignFromTheMock() {
+        assertEquals("\u2212Rp19.000", app.ransel.ui.format.formatMoney(-19_000, "IDR"))
+        assertEquals("\u2212Rp1,5 jt", app.ransel.ui.format.formatMoneyCompact(-1_500_000, "IDR", "rb", "jt", "M"))
     }
 
     @Test

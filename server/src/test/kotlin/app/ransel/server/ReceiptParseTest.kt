@@ -108,7 +108,7 @@ class ReceiptParseTest {
 
     @Test
     fun kopiKenanganPromoWithoutTaxBecomesADiscountOnTheDraft() {
-        val read = LlmReceipt(
+        val paid = LlmReceipt(
             placeName = "Kopi Kenangan",
             currency = "IDR",
             items = listOf(LlmReceiptLine("Kopi", 1, 19_000.0), LlmReceiptLine("Kopi", 1, 19_000.0)),
@@ -116,13 +116,21 @@ class ReceiptParseTest {
             discountName = "Promo",
             total = 19_000.0,
         )
-        val draft = ReceiptService.toDraft(read, "IDR", wallet)
-        assertEquals(38_000L, draft.items.sumOf { it.amountMinor })
-        assertEquals(0L, draft.taxMinor)
-        assertEquals(0L, draft.serviceMinor)
-        assertEquals(19_000L, draft.discountMinor)
-        assertEquals("Promo", draft.discountName)
-        assertEquals(19_000L, draft.totalMinor)
+        val paidDraft = ReceiptService.toDraft(paid, "IDR", wallet)
+        assertEquals(38_000L, paidDraft.items.sumOf { it.amountMinor })
+        assertEquals(0L, paidDraft.taxMinor)
+        assertEquals(0L, paidDraft.serviceMinor)
+        assertEquals(19_000L, paidDraft.discountMinor)
+        assertEquals("Promo", paidDraft.discountName)
+        assertEquals(19_000L, paidDraft.totalMinor)
+
+        // "Total Pesanan 38.000" then paid 19.000: keep Promo whichever total the model picked.
+        val pesanan = paid.copy(total = 38_000.0)
+        val pesananDraft = ReceiptService.toDraft(pesanan, "IDR", wallet)
+        assertEquals(38_000L, pesananDraft.items.sumOf { it.amountMinor })
+        assertEquals(19_000L, pesananDraft.discountMinor)
+        assertEquals("Promo", pesananDraft.discountName)
+        assertEquals(38_000L, pesananDraft.totalMinor)
     }
 
     @Test
@@ -131,7 +139,6 @@ class ReceiptParseTest {
             currency = "IDR",
             items = listOf(LlmReceiptLine("Cafe latte", 1, 35_000.0), LlmReceiptLine("Bread", 1, 40_000.0)),
             tax = 6818.0,
-            discount = 6818.0,
             total = 75_000.0,
         )
         val included = ReceiptService.toDraft(pb1, "IDR", wallet)

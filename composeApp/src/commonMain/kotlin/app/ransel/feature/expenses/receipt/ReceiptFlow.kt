@@ -103,6 +103,7 @@ import ransel.composeapp.generated.resources.receipt_error_verify
 import ransel.composeapp.generated.resources.expense_amount
 import ransel.composeapp.generated.resources.receipt_extras
 import ransel.composeapp.generated.resources.receipt_promo
+import ransel.composeapp.generated.resources.receipt_total_negative
 import ransel.composeapp.generated.resources.receipt_total_zero
 import ransel.composeapp.generated.resources.receipt_gallery
 import ransel.composeapp.generated.resources.receipt_manual_instead
@@ -386,7 +387,13 @@ private fun ReceiptResult(
             visualTransformation = ThousandsVisualTransformation,
             readOnly = true,
         )
-        if (form.totalIsZero) {
+        if (form.totalIsNegative) {
+            Text(
+                stringResource(Res.string.receipt_total_negative),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.error,
+            )
+        } else if (form.totalIsZero) {
             Text(
                 stringResource(Res.string.receipt_total_zero),
                 style = MaterialTheme.typography.bodySmall,

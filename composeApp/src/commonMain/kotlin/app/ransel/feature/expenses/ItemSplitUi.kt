@@ -54,7 +54,8 @@ import app.ransel.ui.symbols.Symbol
 import app.ransel.ui.symbols.Symbols
 import app.ransel.ui.theme.IrisShape
 import ransel.composeapp.generated.resources.Res
-import ransel.composeapp.generated.resources.receipt_add_discount_or_fee
+import ransel.composeapp.generated.resources.receipt_add_discount
+import ransel.composeapp.generated.resources.receipt_add_fee
 import ransel.composeapp.generated.resources.receipt_add_item
 import ransel.composeapp.generated.resources.receipt_delete_item
 import ransel.composeapp.generated.resources.receipt_delete_item_cd
@@ -88,6 +89,7 @@ fun ItemSplitLines(
     onDeleted: (message: String, undo: () -> Unit) -> Unit = { _, _ -> },
 ) {
     val promoLabel = stringResource(Res.string.receipt_promo)
+    val feeLabel = stringResource(Res.string.receipt_extras)
     split.itemIndexes.forEach { index ->
         LineCard(split, index, currency, members, picking, onDeleted)
     }
@@ -107,9 +109,8 @@ fun ItemSplitLines(
     split.discountIndexes.forEach { index ->
         LineCard(split, index, currency, members, picking = false, onDeleted)
     }
-    val taxIndex = split.extrasIndex.takeIf { it >= 0 }
-    if (taxIndex != null) {
-        LineCard(split, taxIndex, currency, members, picking = false, onDeleted)
+    split.taxIndexes.forEach { index ->
+        LineCard(split, index, currency, members, picking = false, onDeleted)
     }
     TextButton(
         onClick = { split.addOrFocusDiscount(promoLabel) },
@@ -118,7 +119,20 @@ fun ItemSplitLines(
     ) {
         Symbol(Symbols.add, size = 20.dp, tint = MaterialTheme.colorScheme.primary)
         Text(
-            stringResource(Res.string.receipt_add_discount_or_fee),
+            stringResource(Res.string.receipt_add_discount),
+            modifier = Modifier.padding(start = 8.dp),
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+    TextButton(
+        onClick = { split.addOrFocusFee(feeLabel) },
+        enabled = split.canAddLine(),
+        modifier = Modifier.heightIn(min = 48.dp),
+    ) {
+        Symbol(Symbols.add, size = 20.dp, tint = MaterialTheme.colorScheme.primary)
+        Text(
+            stringResource(Res.string.receipt_add_fee),
             modifier = Modifier.padding(start = 8.dp),
             color = MaterialTheme.colorScheme.primary,
             style = MaterialTheme.typography.labelLarge,
@@ -316,12 +330,12 @@ fun ReceiptLineSummary(split: ItemSplit, currency: String) {
                 )
             }
         }
-        val taxIndex = split.extrasIndex
-        if (taxIndex >= 0) {
-            val tax = split.lines[taxIndex]
+        if (split.taxTotal != 0L || split.extrasIndex >= 0) {
+            val taxName = split.taxIndexes.map { split.lines[it].name }.firstOrNull { it.isNotBlank() }
+                ?: stringResource(Res.string.receipt_extras)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(tax.name.ifBlank { stringResource(Res.string.receipt_extras) }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Text(formatMoney(tax.amountMinor, currency), style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"))
+                Text(taxName, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text(formatMoney(split.taxTotal, currency), style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"))
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

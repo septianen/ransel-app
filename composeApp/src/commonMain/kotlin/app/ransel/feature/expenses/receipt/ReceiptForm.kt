@@ -11,6 +11,7 @@ import app.ransel.shared.dto.TripMemberDto
 import app.ransel.feature.expenses.ItemSplit
 import app.ransel.feature.expenses.PersonShare
 import app.ransel.feature.expenses.SplitState
+import app.ransel.shared.domain.itemsRawTotal
 import app.ransel.shared.domain.itemsTotal
 import app.ransel.shared.model.Category
 import kotlinx.datetime.LocalDate
@@ -50,10 +51,11 @@ class ReceiptFormState(
 
     /**
      * Tax and service already inside the item prices: the items alone make the printed total, adding the extras would not.
-     * Shown as "Termasuk pajak …", never as a line to split. Stays a note even after a line is edited.
+     * Shown as "Termasuk pajak …", never as a line to split. Only when no Promo was read: a discount stays a line
+     * even if the model picked "Total Pesanan" equal to the items. Stays a note even after a line is edited.
      */
     val includedExtrasMinor: Long =
-        if (extras > 0 && draft.items.sumOf { it.amountMinor } == draft.totalMinor) extras else 0
+        if (extras > 0 && draft.discountMinor == 0L && draft.items.sumOf { it.amountMinor } == draft.totalMinor) extras else 0
 
     /** The rate in the Pb1 note: the phrase the receipt printed, or "10%" when it did not. Never an amount. */
     val includedTaxPhrase: String = includedPb1Phrase(draft.includedTaxRate)
@@ -71,7 +73,7 @@ class ReceiptFormState(
     val itemSplit = ItemSplit(
         lines = buildList {
             draft.items.forEach { add(ExpenseItemDto(it.name, it.amountMinor)) }
-            if (draft.discountMinor > 0 && includedExtrasMinor == 0L) {
+            if (draft.discountMinor > 0) {
                 add(
                     ExpenseItemDto(
                         draft.discountName?.trim()?.ifEmpty { null } ?: promoLabel,
@@ -113,24 +115,29 @@ class ReceiptFormState(
 
     fun toggle(index: Int, memberId: String) = itemSplit.toggle(index, memberId)
 
-    /** Sum of the lines. 0 when there are none: Save stays off, and the printed total is not used instead. */
+    /** Sum of the lines, never below 0. 0 when there are none: Save stays off, and the printed total is not used instead. */
     val total: Long get() = itemsTotal(lines)
+
+    private val rawTotal: Long get() = itemsRawTotal(lines)
 
     /** Line sum minus the printed total. Never blocks Save, and only the scan screen shows it. */
     val scannedGap: Long get() = total - scannedTotal
 
     /**
      * Save needs one item line above 0, a total above 0, a name on every line that counts, and a valid split.
-     * The printed total is not checked. Tax or a 100% Promo cannot be saved.
+     * The printed total is not checked. Tax or a 100% Promo cannot be saved. A Promo larger than the items and fees
+     * leaves Save off with [totalIsNegative], not the Rp0 copy.
      */
     val canSave: Boolean get() {
-        if (total <= 0L) return false
+        if (rawTotal < 0L || total <= 0L) return false
         if (!itemSplit.linesReady()) return false
         val s = split ?: return true
         return if (!perItem) s.isValid(total, draft.currency) else s.payersValid(total, draft.currency) && itemSplit.isValid(total)
     }
 
-    val totalIsZero: Boolean get() = itemSplit.linesReady() && total <= 0L
+    val totalIsZero: Boolean get() = itemSplit.linesReady() && rawTotal == 0L
+
+    val totalIsNegative: Boolean get() = itemSplit.linesReady() && rawTotal < 0L
 
     fun shares(): Map<String, Long> {
         val s = split ?: return emptyMap()

@@ -93,11 +93,15 @@ class ItemSplit(
 
     val discountIndexes: List<Int> get() = rows.indices.filter { rows[it].kind == Kind.DISCOUNT }
 
+    val taxIndexes: List<Int> get() = rows.indices.filter { rows[it].kind == Kind.TAX }
+
     val itemIndexes: List<Int> get() = rows.indices.filter { rows[it].kind == Kind.ITEM }
 
     val itemsSubtotal: Long get() = rows.filter { it.kind == Kind.ITEM }.sumOf { it.amountMinor }
 
     val discountTotal: Long get() = rows.filter { it.kind == Kind.DISCOUNT }.sumOf { it.amountMinor }
+
+    val taxTotal: Long get() = rows.filter { it.kind == Kind.TAX }.sumOf { it.amountMinor }
 
     /** Stable id for Compose, so a field keeps its text when another line is deleted. */
     fun keyAt(index: Int): String = rows[index].key
@@ -188,6 +192,26 @@ class ItemSplit(
         if (!addDiscountLine(name)) return false
         val at = extrasIndex.let { if (it < 0) rows.lastIndex else it - 1 }
         beginEdit(at, FOCUS_AMOUNT)
+        return true
+    }
+
+    /** Extra fee (tax / service), positive, same spread as the existing tax line. */
+    fun addFeeLine(name: String): Boolean {
+        if (rows.size >= MAX_LINES) return false
+        val key = newId()
+        rows.add(Row(key, name, 0, Kind.TAX, fresh = true))
+        return true
+    }
+
+    fun addOrFocusFee(name: String): Boolean {
+        val blank = rows.indexOfFirst { it.kind == Kind.TAX && ignored(it) }
+        if (blank >= 0) {
+            beginEdit(blank, FOCUS_NAME)
+            return true
+        }
+        if (!commitEdit()) return false
+        if (!addFeeLine(name)) return false
+        beginEdit(rows.lastIndex, FOCUS_AMOUNT)
         return true
     }
 

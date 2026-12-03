@@ -52,6 +52,7 @@ import app.ransel.shared.dto.ExpenseSplitDto
 import app.ransel.shared.dto.TripMemberDto
 import app.ransel.shared.dto.ExpenseDto
 import app.ransel.shared.dto.ExpenseInput
+import app.ransel.shared.domain.itemsRawTotal
 import app.ransel.shared.domain.itemsTotal
 import app.ransel.shared.dto.ExpenseItemDto
 import app.ransel.shared.dto.TripDto
@@ -111,6 +112,7 @@ import ransel.composeapp.generated.resources.action_ok
 import ransel.composeapp.generated.resources.action_save
 import ransel.composeapp.generated.resources.currency_sheet_title
 import ransel.composeapp.generated.resources.expense_amount
+import ransel.composeapp.generated.resources.receipt_total_negative
 import ransel.composeapp.generated.resources.receipt_total_zero
 import ransel.composeapp.generated.resources.expense_change_currency
 import ransel.composeapp.generated.resources.expense_date
@@ -223,6 +225,7 @@ fun ExpenseSheet(
     }
     // The amount is the lines in every split mode, including a line the user just fixed. No second scan, no credit.
     val lineSum = itemSplit?.let { itemsTotal(it.lines) }
+    val lineRawSum = itemSplit?.let { itemsRawTotal(it.lines) }
     val typedAmount = parseAmountMinor(amountText, currency)
     val amountMinor = if (itemSplit != null && lineSum != null) {
         amountSavedWithReceiptLines(lineSum, typedAmount, perItem)
@@ -381,7 +384,9 @@ fun ExpenseSheet(
             prefix = currencySymbol(currency),
             placeholder = "0",
             error = when {
-                itemSplit != null && lineSum != null && lineSum <= 0L && itemSplit.linesReady() ->
+                itemSplit != null && lineRawSum != null && lineRawSum < 0L && itemSplit.linesReady() ->
+                    stringResource(Res.string.receipt_total_negative)
+                itemSplit != null && lineSum != null && lineSum == 0L && itemSplit.linesReady() ->
                     stringResource(Res.string.receipt_total_zero)
                 amountError -> stringResource(Res.string.expense_error_amount)
                 else -> null
