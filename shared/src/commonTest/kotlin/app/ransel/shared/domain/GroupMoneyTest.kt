@@ -134,6 +134,48 @@ class GroupMoneyTest {
         assertFalse(hasChargeableReceiptItem(listOf(ExpenseItemDto("PB1", 9_600, isTax = true))))
         assertFalse(hasChargeableReceiptItem(listOf(ExpenseItemDto("PB1", 9_600, isTax = true), ExpenseItemDto("Kerupuk", 0))))
         assertTrue(hasChargeableReceiptItem(listOf(ExpenseItemDto("Nasi", 35_000), ExpenseItemDto("Service charge", 9_600, isTax = true))))
+        assertTrue(hasChargeableReceiptItem(listOf(ExpenseItemDto("Kopi", 19_000), ExpenseItemDto("Promo", -19_000, isDiscount = true))))
+        assertFalse(hasChargeableReceiptItem(listOf(ExpenseItemDto("Promo", -19_000, isDiscount = true))))
+    }
+
+    @Test
+    fun aPromoLineSpreadsInProportionLikeTax() {
+        val items = listOf(
+            ExpenseItemDto("Kopi", 19_000, listOf("a", "b")),
+            ExpenseItemDto("Kopi", 19_000, listOf("a", "b")),
+            ExpenseItemDto("Promo", -19_000, isDiscount = true),
+        )
+        val shares = splitByItems(items, payerId = "a")
+        assertEquals(mapOf("a" to 9_500L, "b" to 9_500L), shares)
+        assertEquals(itemsTotal(items), shares.values.sum())
+        assertTrue(shares.values.all { it >= 0 })
+    }
+
+    @Test
+    fun promoLargerThanTaxStillSpreadsAndSharesStayNonNegative() {
+        val items = listOf(
+            ExpenseItemDto("Kopi", 19_000, listOf("a")),
+            ExpenseItemDto("Kopi", 19_000, listOf("b")),
+            ExpenseItemDto("PB1", 2_000, isTax = true),
+            ExpenseItemDto("Promo", -19_000, isDiscount = true),
+        )
+        val shares = splitByItems(items, payerId = "a")
+        assertEquals(21_000L, itemsTotal(items))
+        assertEquals(itemsTotal(items), shares.values.sum())
+        assertTrue(shares.values.all { it >= 0 })
+        assertEquals(mapOf("a" to 10_500L, "b" to 10_500L), shares)
+    }
+
+    @Test
+    fun aFullPromoLeavesZeroSharesAndNoNegative() {
+        val items = listOf(
+            ExpenseItemDto("Kopi", 19_000, listOf("a")),
+            ExpenseItemDto("Kopi", 19_000, listOf("b")),
+            ExpenseItemDto("Promo", -38_000, isDiscount = true),
+        )
+        val shares = splitByItems(items, payerId = "a")
+        assertEquals(mapOf("a" to 0L, "b" to 0L), shares)
+        assertTrue(shares.values.all { it >= 0 })
     }
 
     @Test

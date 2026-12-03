@@ -49,10 +49,11 @@ data class PayInfoDto(
 /**
  * POST /receipts/parse: what Gemini read from the photo. Nothing here is stored on the expense; the app fills the form
  * and the user checks it before saving. Amounts are in [currency] minor units. [items] + [taxMinor] + [serviceMinor]
- * may differ from [totalMinor] (the printed total) when the receipt has a discount or a reading error. The app saves
- * the sum of the lines the user keeps and does not store [totalMinor]. On the scan screen a difference is only a
- * warning and never blocks Save; it is not shown when the expense is opened again. One credit per photo that returned
- * a total. Editing the expense later does not call this endpoint and does not spend a credit.
+ * − [discountMinor] may differ from [totalMinor] (the printed total) when the reading is off. The app saves the sum of
+ * the lines the user keeps, including a Promo line for [discountMinor], and does not store [totalMinor]. On the scan
+ * screen a difference is only a warning and never blocks Save; it is not shown when the expense is opened again. One
+ * credit per photo that returned a total. Editing the expense later does not call this endpoint and does not spend a
+ * credit.
  */
 @Serializable
 data class ReceiptDraftDto(
@@ -63,6 +64,13 @@ data class ReceiptDraftDto(
     val items: List<ReceiptLineDto> = emptyList(),
     val taxMinor: Long = 0,
     val serviceMinor: Long = 0,
+    /**
+     * Money taken off, as a positive amount (how much was subtracted). 0 when the receipt has no Promo, or when the
+     * items already equal the printed total (included tax is not a discount line).
+     */
+    val discountMinor: Long = 0,
+    /** Printed Promo / discount label ("Promo", "Diskon"). Null when there was none or only the amount was read. */
+    val discountName: String? = null,
     val totalMinor: Long,
     /** The wallet after the charge. */
     val credits: CreditsDto,

@@ -45,32 +45,69 @@ fun tripBalances(
 
 /**
  * "Per item" split of a receipt. Each item is split equally between its members (the remainder to the payer when they
- * share it, else the first member). Tax and service ([ExpenseItemDto.isTax], and any line with no members) are spread
- * over everyone in proportion to their item totals; that rounding remainder goes to the payer when they have items,
- * else to the largest share. A line marked [ExpenseItemDto.isTax] is always an extra, even when it lists members.
- * When every item with members is free there is no proportion, so the extras are split equally between those members.
- * The shares add up to the sum of [items]. Members of no item get nothing.
+ * share it, else the first member). Tax, service and discount ([ExpenseItemDto.isTax], [ExpenseItemDto.isDiscount],
+ * and any line with no members) are spread over everyone in proportion to their item totals; that rounding remainder
+ * goes to the payer when they have items, else to the largest share. A line marked tax or discount is always an extra,
+ * even when it lists members. When every item with members is free there is no proportion, so the extras are split
+ * equally between those members. The shares add up to the sum of [items] when that sum is ≥ 0, and no share is < 0.
+ * Members of no item get nothing.
  */
 fun splitByItems(items: List<ExpenseItemDto>, payerId: String): Map<String, Long> {
     require(items.isNotEmpty()) { "at least one item" }
-    require(items.all { it.amountMinor >= 0 }) { "negative item" }
-    val shared = items.filter { !it.isTax && it.memberIds.isNotEmpty() }
+    require(items.none { it.isTax && it.isDiscount }) { "tax and discount" }
+    require(items.all { if (it.isDiscount) it.amountMinor <= 0 else it.amountMinor >= 0 }) { "negative item" }
+    val shared = items.filter { !it.isTax && !it.isDiscount && it.memberIds.isNotEmpty() }
     require(shared.isNotEmpty()) { "no item has members" }
     val base = LinkedHashMap<String, Long>()
     for (item in shared) {
         if (item.amountMinor == 0L) continue
         for ((id, share) in splitEqually(item.amountMinor, item.memberIds, payerId)) base[id] = (base[id] ?: 0) + share
     }
-    // isTax is the tax line even if someone was ticked on it. A line with no members is still an extra, so a row
-    // saved before isTax existed (empty members, flag false) keeps the same split.
-    val extra = items.filter { it.isTax || it.memberIds.isEmpty() }.sumOf { it.amountMinor }
+    // Tax and discount stay extras even if someone was ticked on them. A line with no members is still an extra, so a
+    // row saved before isTax existed (empty members, flag false) keeps the same split.
+    val extra = items.filter { it.isTax || it.isDiscount || it.memberIds.isEmpty() }.sumOf { it.amountMinor }
     val itemsTotal = base.values.sum()
-    if (extra == 0L) return base
-    if (itemsTotal == 0L) return splitEqually(extra, shared.flatMap { it.memberIds }.distinct(), payerId)
+    if (extra == 0L) return clampSharesNonNegative(base, itemsTotal(items))
+    val people = shared.flatMap { it.memberIds }.distinct()
+    if (itemsTotal == 0L) {
+        if (extra <= 0L) return people.associateWith { 0L }
+        return clampSharesNonNegative(splitEqually(extra, people, payerId), itemsTotal(items))
+    }
     val result = base.mapValues { (_, v) -> v + extra * v / itemsTotal }.toMutableMap()
     val remainder = extra - (result.values.sum() - itemsTotal)
     val receiver = if (payerId in result) payerId else result.maxBy { it.value }.key
     result[receiver] = result.getValue(receiver) + remainder
+    return clampSharesNonNegative(result, itemsTotal(items))
+}
+
+/** Drops a negative leftover onto people who still have a share, so nobody is owed a negative amount. */
+private fun clampSharesNonNegative(shares: Map<String, Long>, target: Long): Map<String, Long> {
+    if (shares.isEmpty()) return shares
+    val result = shares.toMutableMap()
+    var leftover = 0L
+    for ((id, share) in result) {
+        if (share < 0L) {
+            leftover += share
+            result[id] = 0L
+        }
+    }
+    if (leftover != 0L) {
+        val order = result.entries.sortedByDescending { it.value }.map { it.key }
+        for (id in order) {
+            if (leftover == 0L) break
+            val share = result.getValue(id)
+            if (share <= 0L) continue
+            val take = if (leftover < 0L) minOf(share, -leftover) else leftover
+            val signed = if (leftover < 0L) -take else take
+            result[id] = share + signed
+            leftover -= signed
+        }
+    }
+    val gap = target.coerceAtLeast(0L) - result.values.sum()
+    if (gap != 0L) {
+        val id = result.maxBy { it.value }.key
+        result[id] = (result.getValue(id) + gap).coerceAtLeast(0L)
+    }
     return result
 }
 
@@ -78,11 +115,11 @@ fun splitByItems(items: List<ExpenseItemDto>, payerId: String): Map<String, Long
 fun itemsTotal(items: List<ExpenseItemDto>): Long = items.sumOf { it.amountMinor }
 
 /**
- * Save needs one line that is not tax and costs more than 0. A tax-only receipt, or a renamed tax line with no
- * item beside it, is not enough. The name is not consulted.
+ * Save needs one line that is not tax or discount and costs more than 0. A tax-only or Promo-only receipt, or a
+ * renamed tax line with no item beside it, is not enough. The name is not consulted.
  */
 fun hasChargeableReceiptItem(items: List<ExpenseItemDto>): Boolean =
-    items.any { !it.isTax && it.amountMinor > 0 }
+    items.any { !it.isTax && !it.isDiscount && it.amountMinor > 0 }
 
 /**
  * The estimate a STAY poll winner turns into: NIGHT = price × nights, PERSON = price × people (for the whole stay),
