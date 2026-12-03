@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -224,15 +223,17 @@ fun ReceiptPhotoSection(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // 48 dp IconButton + offset 12: 32 dp circle edge sits 4 dp outside the thumbnail corner.
+                // Padded wrap so the 48 dp target is inside hit bounds; circle still 4 dp past the corner.
                 Box {
-                    PhotoThumbnail(
-                        bitmap, 80.dp, 80.dp, IrisShape.md,
-                        Modifier.clickable(role = Role.Button) { viewing = true }.semantics { contentDescription = description },
-                    )
+                    Box(Modifier.padding(end = 12.dp, bottom = 12.dp)) {
+                        PhotoThumbnail(
+                            bitmap, 80.dp, 80.dp, IrisShape.md,
+                            Modifier.clickable(role = Role.Button) { viewing = true }.semantics { contentDescription = description },
+                        )
+                    }
                     IconButton(
                         onClick = { choosing = true },
-                        modifier = Modifier.align(Alignment.BottomEnd).offset(12.dp, 12.dp).size(48.dp),
+                        modifier = Modifier.align(Alignment.BottomEnd).size(48.dp),
                     ) {
                         Box(
                             Modifier.size(32.dp).clip(CircleShape).background(scheme.surface)
