@@ -60,6 +60,7 @@ object LlmOutput {
         var taxRate: String? = null
         var service = root.amount("service")?.takeIf { it >= 0 } ?: 0.0
         var discount = root.amount("discount")?.takeIf { it >= 0 } ?: 0.0
+        var discountName = root.text("discountName")?.trim()?.take(MAX_RECEIPT_NAME)?.ifEmpty { null }
         val items = mutableListOf<LlmReceiptLine>()
         val rawItems = root["items"] as? JsonArray ?: JsonArray(emptyList())
         for (element in rawItems) {
@@ -74,7 +75,10 @@ object LlmOutput {
                     if (tax == 0.0 && amount > 0) tax = amount
                 }
                 ReceiptLineKind.SERVICE -> if (service == 0.0 && amount > 0) service = amount
-                ReceiptLineKind.DISCOUNT -> if (discount == 0.0 && amount != 0.0) discount = kotlin.math.abs(amount)
+                ReceiptLineKind.DISCOUNT -> {
+                    if (discountName == null) discountName = name
+                    if (discount == 0.0 && amount != 0.0) discount = kotlin.math.abs(amount)
+                }
                 ReceiptLineKind.SKIP -> Unit
                 ReceiptLineKind.ITEM -> if (amount >= 0 && items.size < MAX_RECEIPT_LINES) items.add(LlmReceiptLine(name, quantity, amount))
             }
@@ -88,6 +92,7 @@ object LlmOutput {
             taxRate = taxRate,
             service = service,
             discount = discount,
+            discountName = discountName,
             total = root.amount("total")?.takeIf { it > 0 },
         )
     }

@@ -9,7 +9,11 @@ class MoneyFormatTest {
     @Test fun idrGroupsMillions() = assertEquals("Rp5.000.000", formatMoney(5_000_000, "IDR"))
     @Test fun usdHasTwoDecimals() = assertEquals("US$12,50", formatMoney(1_250, "USD"))
     @Test fun smallUsdKeepsLeadingZero() = assertEquals("US$0,05", formatMoney(5, "USD"))
-    @Test fun negativeKeepsSignBeforeSymbol() = assertEquals("-Rp1.500", formatMoney(-1_500, "IDR"))
+    @Test fun negativeKeepsSignBeforeSymbol() = assertEquals("\u2212Rp1.500", formatMoney(-1_500, "IDR"))
+    @Test fun compactNegativeUsesTheSameMinus() = assertEquals(
+        "\u2212Rp1,5 jt",
+        app.ransel.ui.format.formatMoneyCompact(-1_500_000, "IDR", "rb", "jt", "M"),
+    )
     @Test fun unknownCurrencyUsesCode() = assertEquals("THB\u00A010,00", formatMoney(1_000, "THB"))
 }
 

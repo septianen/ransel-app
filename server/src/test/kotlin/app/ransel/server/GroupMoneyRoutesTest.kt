@@ -290,6 +290,39 @@ class GroupMoneyRoutesTest {
     }
 
     @Test
+    fun aPromoLineMayBeNegativeAndANegativeItemWithoutTheFlagIsRejected() = apiTest {
+        val g = group()
+        val promo = """[{"name":"Kopi","amountMinor":19000,"memberIds":["${g.ma}","${g.mb}"]},""" +
+            """{"name":"Kopi","amountMinor":19000,"memberIds":["${g.ma}","${g.mb}"]},""" +
+            """{"name":"Promo","amountMinor":-19000,"isDiscount":true}]"""
+        val created = post("/trips/${g.tripId}/expenses", expenseJson(19_000, extra = ""","items":$promo"""))
+        assertEquals(HttpStatusCode.Created, created.status, created.bodyAsText())
+        val body = created.data().jsonObject
+        assertEquals(19_000L, body.long("amountMinor"))
+        val lines = body.getValue("items").jsonArray.map { it.jsonObject }
+        assertEquals(listOf(false, false, true), lines.map { it.getValue("isDiscount").jsonPrimitive.boolean })
+        assertEquals(listOf(19_000L, 19_000L, -19_000L), lines.map { it.long("amountMinor") })
+        assertEquals(mapOf(g.ma to 9_500L, g.mb to 9_500L), body.getValue("splits").jsonArray.map { it.jsonObject }.associate { it.str("memberId") to it.long("shareMinor") })
+
+        val equal = """[{"name":"Kopi","amountMinor":19000},{"name":"Kopi","amountMinor":19000},{"name":"Promo","amountMinor":-19000,"isDiscount":true}]"""
+        val splits = mapOf(g.ma to 9_500L, g.mb to 9_500L)
+        val custom = post(
+            "/trips/${g.tripId}/expenses",
+            expenseJson(19_000, splits, extra = ""","items":$equal,"itemsSplit":false"""),
+        )
+        assertEquals(HttpStatusCode.Created, custom.status, custom.bodyAsText())
+        assertEquals(19_000L, custom.data().jsonObject.long("amountMinor"))
+
+        val negative = """[{"name":"Kopi","amountMinor":38000},{"name":"Promo","amountMinor":-19000}]"""
+        val rejected = post("/trips/${g.tripId}/expenses", expenseJson(19_000, extra = ""","items":$negative,"itemsSplit":false"""))
+        assertEquals("VALIDATION_FAILED", rejected.errorCode(), rejected.bodyAsText())
+        assertEquals("MUST_NOT_BE_NEGATIVE", rejected.jsonBody().getValue("error").jsonObject.getValue("details").jsonObject.str("items"))
+
+        val mismatch = post("/trips/${g.tripId}/expenses", expenseJson(38_000, extra = ""","items":$promo"""))
+        assertEquals("SPLIT_TOTAL_MISMATCH", mismatch.errorCode())
+    }
+
+    @Test
     fun aStayWinnerBecomesAnEstimateUntilItIsPaid() = apiTest {
         val g = group()
         val pollId = UUID.randomUUID().toString()

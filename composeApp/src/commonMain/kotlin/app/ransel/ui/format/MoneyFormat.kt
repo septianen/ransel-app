@@ -3,6 +3,9 @@ package app.ransel.ui.format
 import app.ransel.shared.domain.currencyDecimals
 import kotlin.math.abs
 
+/** Display minus (U+2212), same glyph as the receipt mock. */
+const val MINUS_SIGN = "\u2212"
+
 private val SYMBOLS = mapOf(
     "IDR" to "Rp",
     "USD" to "US$",
@@ -28,7 +31,7 @@ fun formatMoney(amountMinor: Long, currency: String): String {
     val fraction = if (decimals == 0) "" else "," + (absolute % divisor).toString().padStart(decimals, '0')
     val code = currency.uppercase()
     val symbol = SYMBOLS[code] ?: "$code "
-    val sign = if (amountMinor < 0) "-" else ""
+    val sign = if (amountMinor < 0) MINUS_SIGN else ""
     return "$sign$symbol$whole$fraction"
 }
 
@@ -59,7 +62,7 @@ fun formatMoneyCompact(
     val number = if (frac.isEmpty()) "$whole" else "$whole,$frac"
     val code = currency.uppercase()
     val symbol = SYMBOLS[code] ?: "$code "
-    val sign = if (amountMinor < 0) "-" else ""
+    val sign = if (amountMinor < 0) MINUS_SIGN else ""
     return "$sign$symbol$number $unit"
 }
 

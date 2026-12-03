@@ -69,9 +69,10 @@ data class ExpenseSplitDto(
 /**
  * One line of a receipt, in the expense's currency. [memberIds] = who shares it when the expense is split per item.
  * [isTax] is the tax-and-service line: it is spread in proportion to the other lines (domain.splitByItems) and is
- * not itself an item that can be saved alone. The name is only a label — renaming it, or showing it in another
- * language, does not change [isTax]. Empty [memberIds] on a line that is not tax means no members were stored
- * (an equal split clears every line); it is not how tax is recognised.
+ * not itself an item that can be saved alone. [isDiscount] is a take-off (Promo, voucher): same spread, [amountMinor]
+ * negative. The name is only a label — renaming it, or showing it in another language, does not change the flag.
+ * Empty [memberIds] on a line that is not tax or discount means no members were stored (an equal split clears every
+ * line); it is not how tax or discount is recognised. A line must not be both tax and discount.
  */
 @Serializable
 data class ExpenseItemDto(
@@ -80,6 +81,8 @@ data class ExpenseItemDto(
     val memberIds: List<String> = emptyList(),
     /** Tax and service added on top of the items. Default false, so older rows stay ordinary lines. */
     val isTax: Boolean = false,
+    /** Money taken off the items (Promo). Amount is negative. Default false, so older rows stay ordinary lines. */
+    val isDiscount: Boolean = false,
 )
 
 /**
@@ -89,8 +92,10 @@ data class ExpenseItemDto(
  * paidByMemberId null = the caller's own member (domain.memberIdFor). payers empty = paidByMemberId paid all; otherwise at least two different
  * members with amount > 0 summing to amountMinor (else 422 PAYER_TOTAL_MISMATCH), and paidByMemberId becomes the first.
  * items, in either split mode: they must add up to amountMinor (else 422 SPLIT_TOTAL_MISMATCH) and include at least
- * one non-tax line above 0 (else 422 `items` = TAX_ONLY). A tax or service line has [ExpenseItemDto.isTax]; the name
- * is not how it is recognised. itemsSplit = true: the server replaces the splits with domain.splitByItems.
+ * one line that is not tax or discount and is above 0 (else 422 `items` = TAX_ONLY). A tax or service line has
+ * [ExpenseItemDto.isTax]; a Promo line has [ExpenseItemDto.isDiscount] and a negative amount. Negative amounts are
+ * allowed only on discount lines (else 422 `items` = MUST_NOT_BE_NEGATIVE). The name is not how a line is recognised.
+ * itemsSplit = true: the server replaces the splits with domain.splitByItems.
  * itemsSplit = false: the lines are stored without members and the splits stay as sent.
  * Saving an estimate with isEstimate = false turns it into the real payment.
  */

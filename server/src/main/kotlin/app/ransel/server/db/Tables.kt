@@ -393,6 +393,8 @@ object ExpenseItems : Table("expense_items") {
     val memberIds = jsonb<List<String>>("member_ids", Json)
     /** V4: tax and service. Not derived from the name. */
     val isTax = bool("is_tax")
+    /** V14: Promo / discount. Amount is negative. Not derived from the name. */
+    val isDiscount = bool("is_discount")
     override val primaryKey = PrimaryKey(expenseId, sortOrder)
 }
 

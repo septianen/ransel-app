@@ -78,9 +78,10 @@ class ReceiptService(private val ai: AiServices, private val credits: CreditServ
 
         /**
          * Amounts move to minor units of the receipt's currency (the base when it is unknown).
-         * A receipt-level discount is taken off tax, then service, only when that makes the lines meet the printed
-         * total. Item prices are left as read. Included tax (items already equal the total) is not reduced and is
-         * not turned into an extra line — the app keeps it as a note.
+         * A receipt-level discount is returned as [ReceiptDraftDto.discountMinor] (positive take-off) and is not
+         * folded into tax or service. Item prices are left as read. If a discount was read, the Promo line is kept
+         * even when the printed total equals the item sum (Kopi Kenangan "Total Pesanan" vs what was paid).
+         * Included tax is a note only when there is no discount and the items already equal the total.
          */
         internal fun toDraft(read: LlmReceipt, baseCurrency: String, wallet: CreditsDto): ReceiptDraftDto {
             val currency = read.currency?.takeIf { isValidCurrency(it) } ?: baseCurrency
@@ -88,19 +89,10 @@ class ReceiptService(private val ai: AiServices, private val credits: CreditServ
             fun minor(major: Double?) = ((major ?: 0.0) * factor).roundToLong()
             val items = read.items.map { ReceiptLineDto(it.name, it.quantity, minor(it.amount)) }
                 .filter { it.name.isNotBlank() && it.amountMinor >= 0 }
-            val itemsSum = items.sumOf { it.amountMinor }
-            var tax = minor(read.tax).coerceAtLeast(0)
-            var service = minor(read.service).coerceAtLeast(0)
+            val tax = minor(read.tax).coerceAtLeast(0)
+            val service = minor(read.service).coerceAtLeast(0)
             val discount = minor(read.discount).coerceAtLeast(0)
             val total = minor(read.total)
-            // Pb1: items already are the total, so the tax stays beside them and is not added on top.
-            if (discount > 0 && itemsSum != total && itemsSum + tax + service - discount == total) {
-                var left = discount
-                val fromService = minOf(service, left)
-                service -= fromService
-                left -= fromService
-                tax -= minOf(tax, left)
-            }
             return ReceiptDraftDto(
                 placeName = read.placeName,
                 spentOn = read.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
@@ -108,6 +100,8 @@ class ReceiptService(private val ai: AiServices, private val credits: CreditServ
                 items = items,
                 taxMinor = tax,
                 serviceMinor = service,
+                discountMinor = discount,
+                discountName = read.discountName?.trim()?.takeIf { discount > 0 && it.isNotEmpty() },
                 totalMinor = total,
                 credits = wallet,
                 includedTaxRate = read.taxRate,
