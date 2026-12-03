@@ -655,7 +655,7 @@ class RecommendationRoutesTest {
             while (TestDb.column("SELECT count(*) FROM explore_suggestions_cache").single() == "0" && waited++ < 50) {
                 kotlinx.coroutines.delay(100)
             }
-            get("/explore/suggestions?destination=Flores&month=2026-11")
+            get("/explore/suggestions?destination=Flores&month=$OPEN_TRIP_MONTH")
             assertEquals(1, llm.interestCalls.get(), "and the form then reads them from the cache")
         }
     }
