@@ -11,8 +11,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -159,8 +162,9 @@ fun DocumentPhotoViewer(documentId: String, title: String, source: DocumentPhoto
 
 /**
  * Screens 2, 3, 7 and 8: "Foto struk" in the expense form. Nothing yet = a dashed box ("Lampirkan foto struk", "(opsional)");
- * a photo = a card with its thumbnail, where it is ("Tersimpan di Dokumen trip" / "Menunggu upload" / "Gagal diunggah ·
- * Coba lagi") and "Ganti foto"; a full storage = what to do about it. The status is always a text, not only an icon.
+ * a photo = a card with its thumbnail, title, and where it is ("Tersimpan di Dokumen trip" / "Menunggu upload" /
+ * "Gagal diunggah · Coba lagi"); replace is a 32 dp edit badge on the thumbnail, not a Ganti foto button. A full
+ * storage = what to do about it. The status is always a text, not only an icon.
  */
 @Composable
 fun ReceiptPhotoSection(
@@ -214,15 +218,30 @@ fun ReceiptPhotoSection(
                 else -> stringResource(Res.string.receipt_photo_full_title)
             }
             val description = stringResource(Res.string.receipt_photo_description, title)
+            val replaceLabel = stringResource(Res.string.receipt_photo_replace)
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 104.dp).clip(IrisShape.lg).border(1.dp, scheme.outlineVariant, IrisShape.lg).padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PhotoThumbnail(
-                    bitmap, 64.dp, 80.dp, IrisShape.sm,
-                    Modifier.clickable(role = Role.Button) { viewing = true }.semantics { contentDescription = description },
-                )
+                Box(Modifier.padding(end = 4.dp, bottom = 4.dp)) {
+                    PhotoThumbnail(
+                        bitmap, 64.dp, 80.dp, IrisShape.sm,
+                        Modifier.clickable(role = Role.Button) { viewing = true }.semantics { contentDescription = description },
+                    )
+                    IconButton(
+                        onClick = { choosing = true },
+                        modifier = Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(48.dp),
+                    ) {
+                        Box(
+                            Modifier.size(32.dp).clip(CircleShape).background(scheme.surface)
+                                .border(1.dp, scheme.outlineVariant, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Symbol(Symbols.edit, size = 18.dp, tint = scheme.primary, contentDescription = replaceLabel)
+                        }
+                    }
+                }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(
@@ -236,9 +255,6 @@ fun ReceiptPhotoSection(
                             style = MaterialTheme.typography.bodySmall,
                             color = if (queued?.status == ReceiptUploadStatus.FAILED || queued?.status == ReceiptUploadStatus.FULL) scheme.error else scheme.onSurfaceVariant,
                         )
-                    }
-                    OutlinedButton(onClick = { choosing = true }, modifier = Modifier.heightIn(min = 36.dp)) {
-                        Text(stringResource(Res.string.receipt_photo_replace), style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }

@@ -1338,7 +1338,6 @@
     <string name="receipt_match">Total item cocok dengan struk</string>
     <string name="receipt_mismatch">Item belum cocok dengan total, selisih %1$s. Bagi rata saja, atau catat manual.</string>
     <string name="receipt_add_item">Tambah item</string>
-    <string name="receipt_add_discount_or_fee">Tambah diskon atau biaya</string>
     <string name="receipt_add_discount">Tambah diskon</string>
     <string name="receipt_add_fee">Tambah biaya</string>
     <string name="receipt_promo">Promo</string>
