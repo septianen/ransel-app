@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.ransel.feature.currency.currencySymbol
+import app.ransel.feature.tripform.ThousandsVisualTransformation
 import app.ransel.feature.expenses.SheetHeader
 import app.ransel.shared.api.ErrorCode
 import app.ransel.shared.dto.TripDto
@@ -56,6 +57,7 @@ import app.ransel.feature.expenses.ItemSplitSummary
 import app.ransel.feature.expenses.SplitSection
 import app.ransel.ui.components.IrisTextField
 import app.ransel.ui.components.ReceiptLoading
+import app.ransel.ui.format.amountToInput
 import app.ransel.ui.format.formatMoney
 import app.ransel.ui.format.rememberDateFormatter
 import ransel.composeapp.generated.resources.action_cancel
@@ -63,7 +65,6 @@ import ransel.composeapp.generated.resources.action_ok
 import ransel.composeapp.generated.resources.receipt_change_date
 import ransel.composeapp.generated.resources.action_undo
 import ransel.composeapp.generated.resources.receipt_incl_pb1
-import ransel.composeapp.generated.resources.receipt_total
 import ransel.composeapp.generated.resources.receipt_total_mismatch_warning
 import app.ransel.ui.symbols.Symbol
 import app.ransel.ui.symbols.Symbols
@@ -99,7 +100,10 @@ import ransel.composeapp.generated.resources.receipt_error_generic
 import ransel.composeapp.generated.resources.receipt_error_large
 import ransel.composeapp.generated.resources.receipt_error_unreadable
 import ransel.composeapp.generated.resources.receipt_error_verify
+import ransel.composeapp.generated.resources.expense_amount
 import ransel.composeapp.generated.resources.receipt_extras
+import ransel.composeapp.generated.resources.receipt_promo
+import ransel.composeapp.generated.resources.receipt_total_zero
 import ransel.composeapp.generated.resources.receipt_gallery
 import ransel.composeapp.generated.resources.receipt_manual_instead
 import ransel.composeapp.generated.resources.receipt_per_item
@@ -190,15 +194,17 @@ fun ReceiptFlow(
     // the result is a long form: its own screen (phones) or a dialog (wide web), not a sheet that closes while scrolling
     (step as? ReceiptStep.Draft)?.let { s ->
         val extras = stringResource(Res.string.receipt_extras)
+        val promo = stringResource(Res.string.receipt_promo)
         // Keyed on the draft only. On web the tax label is empty on the first frame; filling it here (instead of
         // rebuilding the form when the string arrives) keeps edits the user already made.
-        val form = remember(s.draft) { ReceiptFormState(s.draft, members, myMemberId, extras) }
+        val form = remember(s.draft) { ReceiptFormState(s.draft, members, myMemberId, extras, promo) }
         var extrasApplied by remember(s.draft) { mutableStateOf(extras.isNotBlank()) }
         SideEffect {
             if (!extrasApplied && extras.isNotBlank()) {
                 form.applyExtrasLabelIfBlank(extras)
                 extrasApplied = true
             }
+            if (promo.isNotBlank()) form.applyDiscountLabelIfBlank(promo)
         }
         ReceiptResult(form, trip, members, myMemberId, s.image, onSave, onDismiss)
         return
@@ -362,15 +368,6 @@ private fun ReceiptResult(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
         }
-        if (split != null) {
-            // the same "Dibayar oleh" / "Dibagi ke" as the manual form, plus "Per item" for a receipt with lines
-            SplitSection(
-                split, form.total, currency, myMemberId,
-                perItemLabel = if (form.canSplitPerItem) stringResource(Res.string.receipt_per_item) else null,
-                perItem = form.perItem,
-                onPerItemChange = { form.perItem = it },
-            )
-        }
         // editing a line does not take another photo and does not spend a credit
         ItemSplitLines(
             form.itemSplit, currency, members, picking = shared && form.perItem,
@@ -381,18 +378,25 @@ private fun ReceiptResult(
                 }
             },
         )
+        IrisTextField(
+            label = stringResource(Res.string.expense_amount),
+            value = amountToInput(form.total, currency),
+            onValueChange = {},
+            prefix = currencySymbol(currency),
+            visualTransformation = ThousandsVisualTransformation,
+            readOnly = true,
+        )
+        if (form.totalIsZero) {
+            Text(
+                stringResource(Res.string.receipt_total_zero),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.error,
+            )
+        }
         if (form.includedExtrasMinor > 0) {
             Text(
                 stringResource(Res.string.receipt_incl_pb1, form.includedTaxPhrase),
                 style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
-            )
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(Res.string.receipt_total), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-            Text(
-                formatMoney(form.total, currency),
-                style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-                color = scheme.onSurface,
             )
         }
         val gap = form.scannedGap
@@ -409,6 +413,15 @@ private fun ReceiptResult(
                     color = scheme.onSurfaceVariant,
                 )
             }
+        }
+        if (split != null) {
+            // the same "Dibayar oleh" / "Dibagi ke" as the manual form, plus "Per item" for a receipt with lines
+            SplitSection(
+                split, form.total, currency, myMemberId,
+                perItemLabel = if (form.canSplitPerItem) stringResource(Res.string.receipt_per_item) else null,
+                perItem = form.perItem,
+                onPerItemChange = { form.perItem = it },
+            )
         }
         if (shared && form.perItem) {
             ItemSplitSummary(form.perPerson(), currency, members, ::name)

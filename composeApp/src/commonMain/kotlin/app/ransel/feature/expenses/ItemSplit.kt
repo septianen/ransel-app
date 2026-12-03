@@ -22,8 +22,9 @@ import app.ransel.util.newId
  * on commit and is not part of the amount.
  *
  * [extrasIndex] is the tax-and-service line (no members, spread in proportion by domain.splitByItems), or -1.
- * [locked] are people who left the trip but are on a line: they stay on the lines they had, cannot be taken off
- * (what they had stays their debt) and cannot be put on other lines (owner, 30 Oct 2026).
+ * A Promo line is [ExpenseItemDto.isDiscount] (negative amount, same spread). [locked] are people who left the trip
+ * but are on a line: they stay on the lines they had, cannot be taken off (what they had stays their debt) and cannot
+ * be put on other lines (owner, 30 Oct 2026).
  */
 class ItemSplit(
     lines: List<ExpenseItemDto>,
@@ -34,14 +35,18 @@ class ItemSplit(
     initial: Map<Int, Set<String>>? = null,
     val locked: Set<String> = emptySet(),
 ) {
+    private enum class Kind { ITEM, TAX, DISCOUNT }
+
     private data class Row(
         val key: String,
         val name: String,
         val amountMinor: Long,
-        val extras: Boolean,
+        val kind: Kind,
         /** Added with "Tambah item" and not committed yet. An empty one is dropped, not saved. */
         val fresh: Boolean = false,
-    )
+    ) {
+        val extras: Boolean get() = kind != Kind.ITEM
+    }
 
     private val rows = mutableStateListOf<Row>()
     private val sharers = mutableStateMapOf<String, Set<String>>()
@@ -65,16 +70,34 @@ class ItemSplit(
     init {
         lines.forEachIndexed { index, line ->
             val key = newId()
-            val extras = index == extrasIndex
-            rows.add(Row(key, line.name, line.amountMinor, extras))
-            if (!extras) sharers[key] = initial?.get(index)?.takeIf { it.isNotEmpty() } ?: memberIds.toSet()
+            val kind = when {
+                line.isDiscount -> Kind.DISCOUNT
+                line.isTax || index == extrasIndex -> Kind.TAX
+                else -> Kind.ITEM
+            }
+            rows.add(Row(key, line.name, line.amountMinor, kind))
+            if (kind == Kind.ITEM) sharers[key] = initial?.get(index)?.takeIf { it.isNotEmpty() } ?: memberIds.toSet()
         }
     }
 
-    val lines: List<ExpenseItemDto> get() = rows.map { ExpenseItemDto(it.name, it.amountMinor) }
+    val lines: List<ExpenseItemDto> get() = rows.map {
+        ExpenseItemDto(it.name, it.amountMinor, isTax = it.kind == Kind.TAX, isDiscount = it.kind == Kind.DISCOUNT)
+    }
 
     /** Index of the tax-and-service line, or -1. */
-    val extrasIndex: Int get() = rows.indexOfFirst { it.extras }
+    val extrasIndex: Int get() = rows.indexOfFirst { it.kind == Kind.TAX }
+
+    fun isDiscount(index: Int): Boolean = rows.getOrNull(index)?.kind == Kind.DISCOUNT
+
+    fun isTax(index: Int): Boolean = rows.getOrNull(index)?.kind == Kind.TAX
+
+    val discountIndexes: List<Int> get() = rows.indices.filter { rows[it].kind == Kind.DISCOUNT }
+
+    val itemIndexes: List<Int> get() = rows.indices.filter { rows[it].kind == Kind.ITEM }
+
+    val itemsSubtotal: Long get() = rows.filter { it.kind == Kind.ITEM }.sumOf { it.amountMinor }
+
+    val discountTotal: Long get() = rows.filter { it.kind == Kind.DISCOUNT }.sumOf { it.amountMinor }
 
     /** Stable id for Compose, so a field keeps its text when another line is deleted. */
     fun keyAt(index: Int): String = rows[index].key
@@ -88,13 +111,14 @@ class ItemSplit(
 
     fun setAmount(index: Int, amountMinor: Long) {
         val row = rows.getOrNull(index) ?: return
-        rows[index] = row.copy(amountMinor = amountMinor.coerceAtLeast(0))
+        val magnitude = amountMinor.coerceAtLeast(0)
+        rows[index] = row.copy(amountMinor = if (row.kind == Kind.DISCOUNT) -magnitude else magnitude)
     }
 
     /** Removes the line and returns it so the snackbar can put it back. */
     fun delete(index: Int): DeletedLine? {
         val row = rows.getOrNull(index) ?: return null
-        val saved = DeletedLine(index, row.key, row.name, row.amountMinor, row.extras, sharers[row.key].orEmpty(), row.fresh)
+        val saved = DeletedLine(index, row.key, row.name, row.amountMinor, row.kind == Kind.TAX, row.kind == Kind.DISCOUNT, sharers[row.key].orEmpty(), row.fresh)
         if (row.key == editingKey) {
             editingKey = null
             nameError = false
@@ -107,16 +131,21 @@ class ItemSplit(
     /** Puts a deleted line back at the index it had, with the same amount and the same people. */
     fun restore(line: DeletedLine) {
         val at = line.index.coerceIn(0, rows.size)
-        rows.add(at, Row(line.key, line.name, line.amountMinor, line.extras, line.fresh))
-        if (!line.extras) sharers[line.key] = line.sharers
+        val kind = when {
+            line.discount -> Kind.DISCOUNT
+            line.extras -> Kind.TAX
+            else -> Kind.ITEM
+        }
+        rows.add(at, Row(line.key, line.name, line.amountMinor, kind, line.fresh))
+        if (kind == Kind.ITEM) sharers[line.key] = line.sharers
     }
 
     /** A new item line, before the tax line when there is one. Shared by every current member. Not opened for editing. */
     fun addLine(): Boolean {
         if (rows.size >= MAX_LINES) return false
         val key = newId()
-        val at = extrasIndex.let { if (it < 0) rows.size else it }
-        rows.add(at, Row(key, "", 0, extras = false, fresh = true))
+        val at = firstSpreadIndex().let { if (it < 0) rows.size else it }
+        rows.add(at, Row(key, "", 0, Kind.ITEM, fresh = true))
         sharers[key] = memberIds.toSet()
         return true
     }
@@ -133,12 +162,36 @@ class ItemSplit(
         }
         if (!commitEdit()) return false
         if (!addLine()) return false
-        val at = extrasIndex.let { if (it < 0) rows.lastIndex else it - 1 }
+        val at = firstSpreadIndex().let { if (it < 0) rows.lastIndex else it - 1 }
         beginEdit(at, FOCUS_NAME)
         return true
     }
 
     fun canAddLine(): Boolean = rows.size < MAX_LINES || rows.any { ignored(it) }
+
+    /** Promo (or extra fee) after the items, before tax when there is one. */
+    fun addDiscountLine(name: String): Boolean {
+        if (rows.size >= MAX_LINES) return false
+        val key = newId()
+        val at = extrasIndex.let { if (it < 0) rows.size else it }
+        rows.add(at, Row(key, name, 0, Kind.DISCOUNT, fresh = true))
+        return true
+    }
+
+    fun addOrFocusDiscount(name: String): Boolean {
+        val blank = rows.indexOfFirst { it.kind == Kind.DISCOUNT && ignored(it) }
+        if (blank >= 0) {
+            beginEdit(blank, FOCUS_NAME)
+            return true
+        }
+        if (!commitEdit()) return false
+        if (!addDiscountLine(name)) return false
+        val at = extrasIndex.let { if (it < 0) rows.lastIndex else it - 1 }
+        beginEdit(at, FOCUS_AMOUNT)
+        return true
+    }
+
+    private fun firstSpreadIndex(): Int = rows.indexOfFirst { it.extras }
 
     /** True when this line is the one open in the editor. */
     fun isEditing(index: Int): Boolean = rows.getOrNull(index)?.key == editingKey
@@ -207,13 +260,13 @@ class ItemSplit(
     }
 
     /** Names, amounts and who shares what, to tell whether the person changed anything ("Buang perubahan?"). */
-    fun snapshot(): List<Any?> = rows.map { listOf(it.name, it.amountMinor, it.extras, it.fresh, sharers[it.key]?.sorted()) }
+    fun snapshot(): List<Any?> = rows.map { listOf(it.name, it.amountMinor, it.kind, it.fresh, sharers[it.key]?.sorted()) }
 
     /** Lines minus [total]: 0 when they match, as "Per item" needs before the server's SPLIT_TOTAL_MISMATCH. */
     fun difference(total: Long): Long = itemsTotal(lines) - total
 
-    /** A line that is not the tax line. */
-    fun hasItemLine(): Boolean = rows.any { !it.extras }
+    /** A line that is not tax or Promo. */
+    fun hasItemLine(): Boolean = rows.any { it.kind == Kind.ITEM }
 
     /**
      * Ready to save: at least one non-tax line above 0, and every line that counts has a name.
@@ -222,11 +275,14 @@ class ItemSplit(
     fun linesReady(): Boolean =
         hasChargeableReceiptItem(items()) && rows.none { !ignored(it) && it.name.isBlank() }
 
-    /** The lines to send. An empty new line is left out; the tax line stays without members and keeps [ExpenseItemDto.isTax]. */
+    /** The lines to send. An empty new line is left out; tax and Promo stay without members and keep their flags. */
     fun items(): List<ExpenseItemDto> = rows.mapIndexedNotNull { i, row ->
-        if (ignored(row)) null
-        else if (row.extras) ExpenseItemDto(row.name.trim(), row.amountMinor, isTax = true)
-        else ExpenseItemDto(row.name.trim(), row.amountMinor, peopleOf(i).filter { it in sharersOf(i) })
+        if (ignored(row) || (row.kind == Kind.DISCOUNT && row.amountMinor == 0L)) null
+        else when (row.kind) {
+            Kind.TAX -> ExpenseItemDto(row.name.trim(), row.amountMinor, isTax = true)
+            Kind.DISCOUNT -> ExpenseItemDto(row.name.trim(), row.amountMinor, isDiscount = true)
+            Kind.ITEM -> ExpenseItemDto(row.name.trim(), row.amountMinor, peopleOf(i).filter { it in sharersOf(i) })
+        }
     }
 
     /**
@@ -240,13 +296,20 @@ class ItemSplit(
         if (rows[index].name.isBlank()) setName(index, label)
     }
 
+    fun applyDiscountLabelIfBlank(label: String) {
+        if (label.isBlank()) return
+        discountIndexes.forEach { index ->
+            if (rows[index].name.isBlank()) setName(index, label)
+        }
+    }
+
     /**
      * Every priced line has someone on it, every line that counts has a name, and the lines add up to [total].
      * Tax alone cannot be split (there is then no proportion to spread it by).
      */
     fun isValid(total: Long): Boolean {
         if (!linesReady() || difference(total) != 0L) return false
-        val priced = rows.indices.filter { !rows[it].extras && !ignored(rows[it]) && rows[it].amountMinor > 0 }
+        val priced = rows.indices.filter { rows[it].kind == Kind.ITEM && !ignored(rows[it]) && rows[it].amountMinor > 0 }
         return priced.all { sharersOf(it).isNotEmpty() }
     }
 
@@ -259,10 +322,9 @@ class ItemSplit(
     fun perPerson(payerId: String, total: Long, people: List<String>): List<PersonShare> {
         val sent = items()
         if (difference(total) != 0L || sent.none { it.memberIds.isNotEmpty() }) return emptyList()
-        val extrasAt = rows.filter { !ignored(it) }.indexOfFirst { it.extras }
         val withExtras = shares(payerId)
-        val itemsOnly = if (extrasAt < 0) withExtras else {
-            val own = sent.filterIndexed { i, _ -> i != extrasAt }
+        val own = sent.filter { !it.isTax && !it.isDiscount }
+        val itemsOnly = if (own.size == sent.size) withExtras else {
             if (own.none { it.memberIds.isNotEmpty() }) emptyMap() else splitByItems(own, payerId)
         }
         return (people + withExtras.keys).distinct().mapNotNull { id ->
@@ -294,7 +356,7 @@ class ItemSplit(
         fun of(items: List<ExpenseItemDto>, memberIds: List<String>): ItemSplit {
             val extras = items.indexOfLast { it.isTax }
             val initial = items.withIndex()
-                .filter { it.index != extras && it.value.memberIds.isNotEmpty() }
+                .filter { !it.value.isTax && !it.value.isDiscount && it.value.memberIds.isNotEmpty() }
                 .associate { it.index to it.value.memberIds.toSet() }
             val gone = items.flatMap { it.memberIds }.filter { it !in memberIds }.toSet()
             return ItemSplit(items.map { it.copy(memberIds = emptyList()) }, extras, memberIds, initial, gone)
@@ -320,6 +382,7 @@ data class DeletedLine(
     val name: String,
     val amountMinor: Long,
     val extras: Boolean,
+    val discount: Boolean = false,
     val sharers: Set<String>,
     val fresh: Boolean,
 )

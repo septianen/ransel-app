@@ -146,6 +146,8 @@ data class LlmReceipt(
     val service: Double? = null,
     /** Money taken off, as a positive number. Not an item line. */
     val discount: Double? = null,
+    /** Printed Promo / discount label when the model (or a folded line) named it. */
+    val discountName: String? = null,
     val total: Double? = null,
 )
 

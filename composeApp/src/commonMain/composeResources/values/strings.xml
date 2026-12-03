@@ -1350,6 +1350,10 @@
     <string name="receipt_match">Items match the total</string>
     <string name="receipt_mismatch">Items do not match the total, %1$s apart. Split equally instead, or type it in.</string>
     <string name="receipt_add_item">Add item</string>
+    <string name="receipt_add_discount_or_fee">Add a discount or fee</string>
+    <string name="receipt_promo">Promo</string>
+    <string name="receipt_summary_items">Item</string>
+    <string name="receipt_total_zero">Total Rp0, there is nothing to split.</string>
     <string name="receipt_item_name">Item name</string>
     <string name="receipt_item_amount">Amount</string>
     <string name="receipt_edit_line">Edit</string>

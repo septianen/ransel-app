@@ -575,6 +575,35 @@ class ReceiptTest {
     }
 
     @Test
+    fun kopiKenanganPromoSetsAmountAndEqualShares() {
+        val kenangan = ReceiptDraftDto(
+            placeName = "Kopi Kenangan", currency = "IDR",
+            items = listOf(ReceiptLineDto("Kopi", 1, 19_000), ReceiptLineDto("Kopi", 1, 19_000)),
+            discountMinor = 19_000, discountName = "Promo", totalMinor = 19_000, credits = wallet,
+        )
+        val form = ReceiptFormState(kenangan, receiptMembers, "a", "Pajak")
+        assertEquals(19_000L, form.total)
+        assertEquals(listOf("Kopi", "Kopi", "Promo"), form.lines.map { it.name })
+        assertTrue(form.itemSplit.items().last().isDiscount)
+        assertEquals(-19_000L, form.itemSplit.items().last().amountMinor)
+        assertTrue(form.canSave)
+        val equal = form.toInput("e1", Instant.parse("2026-11-21T12:00:00Z"), null)
+        assertEquals(19_000L, equal.amountMinor)
+        assertEquals(mapOf("a" to 9_500L, "b" to 9_500L), equal.splits.associate { it.memberId to it.shareMinor })
+        assertEquals(19_000L, equal.items.sumOf { it.amountMinor })
+        form.split!!.useCustom(form.total, "IDR")
+        form.split.shareTexts["a"] = "9500"
+        form.split.shareTexts["b"] = "9500"
+        assertTrue(form.canSave)
+        val custom = form.toInput("e1", Instant.parse("2026-11-21T12:00:00Z"), null)
+        assertEquals(mapOf("a" to 9_500L, "b" to 9_500L), custom.splits.associate { it.memberId to it.shareMinor })
+        form.itemSplit.setAmount(2, 38_000)
+        assertEquals(0L, form.total)
+        assertFalse(form.canSave)
+        assertTrue(form.totalIsZero)
+    }
+
+    @Test
     fun eachPersonsShareShowsTheirPartOfTheTax() {
         val form = ReceiptFormState(draft, receiptMembers, "a", "Pajak")
         assertEquals(0L, form.includedExtrasMinor, "286.000 = items + tax: the tax comes on top")

@@ -67,34 +67,62 @@ class ReceiptParseTest {
         assertEquals("10%", read.taxRate, "the printed rate, not the rupiah amount")
         assertEquals(8_000.0, read.service)
         assertEquals(10_000.0, read.discount)
+        assertEquals("Diskon", read.discountName)
         assertEquals(189_000.0, read.total)
         val draft = ReceiptService.toDraft(read, "IDR", wallet)
-        // 130.000 + 15.000 + 15.000 + 16.000 tax + 8.000 service - 10.000 discount = 174.000, not 189.000,
-        // so the discount is left out of the lines and the app can show the gap.
+        // 130.000 + 15.000 + 15.000 + 16.000 tax + 8.000 service - 10.000 discount = 174.000, not 189.000;
+        // the Promo line is kept so Amount follows the lines, and the printed total is only a warning.
         assertEquals(16_000L, draft.taxMinor)
         assertEquals("10%", draft.includedTaxRate)
         assertEquals(8_000L, draft.serviceMinor)
+        assertEquals(10_000L, draft.discountMinor)
+        assertEquals("Diskon", draft.discountName)
         assertEquals(189_000L, draft.totalMinor)
         assertEquals(3, draft.items.size)
     }
 
     @Test
-    fun aDiscountThatExplainsTheGapComesOffServiceThenTaxAndNoItemIsInvented() {
+    fun aDiscountStaysAPromoLineAndIsNotFoldedIntoTaxOrService() {
         val read = LlmReceipt(
             currency = "IDR",
             items = listOf(LlmReceiptLine("Nasi campur", 1, 250_000.0)),
             tax = 25_000.0,
             service = 12_500.0,
             discount = 10_000.0,
+            discountName = "Promo",
             total = 277_500.0,
         )
         val draft = ReceiptService.toDraft(read, "IDR", wallet)
         assertEquals(listOf("Nasi campur"), draft.items.map { it.name })
         assertEquals(250_000L, draft.items.single().amountMinor)
         assertEquals(25_000L, draft.taxMinor)
-        assertEquals(2_500L, draft.serviceMinor, "10.000 discount comes off service first")
+        assertEquals(12_500L, draft.serviceMinor)
+        assertEquals(10_000L, draft.discountMinor)
+        assertEquals("Promo", draft.discountName)
         assertEquals(277_500L, draft.totalMinor)
-        assertEquals(draft.totalMinor, draft.items.sumOf { it.amountMinor } + draft.taxMinor + draft.serviceMinor)
+        assertEquals(
+            draft.totalMinor,
+            draft.items.sumOf { it.amountMinor } + draft.taxMinor + draft.serviceMinor - draft.discountMinor,
+        )
+    }
+
+    @Test
+    fun kopiKenanganPromoWithoutTaxBecomesADiscountOnTheDraft() {
+        val read = LlmReceipt(
+            placeName = "Kopi Kenangan",
+            currency = "IDR",
+            items = listOf(LlmReceiptLine("Kopi", 1, 19_000.0), LlmReceiptLine("Kopi", 1, 19_000.0)),
+            discount = 19_000.0,
+            discountName = "Promo",
+            total = 19_000.0,
+        )
+        val draft = ReceiptService.toDraft(read, "IDR", wallet)
+        assertEquals(38_000L, draft.items.sumOf { it.amountMinor })
+        assertEquals(0L, draft.taxMinor)
+        assertEquals(0L, draft.serviceMinor)
+        assertEquals(19_000L, draft.discountMinor)
+        assertEquals("Promo", draft.discountName)
+        assertEquals(19_000L, draft.totalMinor)
     }
 
     @Test
@@ -109,6 +137,7 @@ class ReceiptParseTest {
         val included = ReceiptService.toDraft(pb1, "IDR", wallet)
         assertEquals(75_000L, included.items.sumOf { it.amountMinor })
         assertEquals(6_818L, included.taxMinor, "Incl. Pb1 is not subtracted and not turned into a new line")
+        assertEquals(0L, included.discountMinor, "included tax is not a Promo line")
         assertEquals(null, included.includedTaxRate)
         assertEquals(75_000L, included.totalMinor)
         assertEquals(2, included.items.size)
