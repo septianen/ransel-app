@@ -79,6 +79,8 @@ import ransel.composeapp.generated.resources.receipt_total
  * before the tax line. No quantity × price, and no second photo: changing a line does not spend a credit.
  *
  * When [picking], each item line shows who shares it. The tax line has no chips.
+ * "+ Tambah diskon" and "+ Tambah biaya" sit in one row under the Promo lines; each button creates that kind
+ * of line (no Diskon/Biaya toggle).
  */
 @Composable
 fun ItemSplitLines(
@@ -93,52 +95,48 @@ fun ItemSplitLines(
     split.itemIndexes.forEach { index ->
         LineCard(split, index, currency, members, picking, onDeleted)
     }
-    TextButton(
-        onClick = { split.addOrFocusBlank() },
+    AddLineButton(
+        label = stringResource(Res.string.receipt_add_item),
         enabled = split.canAddLine(),
-        modifier = Modifier.heightIn(min = 48.dp),
-    ) {
-        Symbol(Symbols.add, size = 20.dp, tint = MaterialTheme.colorScheme.primary)
-        Text(
-            stringResource(Res.string.receipt_add_item),
-            modifier = Modifier.padding(start = 8.dp),
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelLarge,
-        )
-    }
+        onClick = { split.addOrFocusBlank() },
+    )
     split.discountIndexes.forEach { index ->
         LineCard(split, index, currency, members, picking = false, onDeleted)
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AddLineButton(
+            label = stringResource(Res.string.receipt_add_discount),
+            enabled = split.canAddLine(),
+            onClick = { split.addOrFocusDiscount(promoLabel) },
+        )
+        AddLineButton(
+            label = stringResource(Res.string.receipt_add_fee),
+            enabled = split.canAddLine(),
+            onClick = { split.addOrFocusFee(feeLabel) },
+        )
     }
     split.taxIndexes.forEach { index ->
         LineCard(split, index, currency, members, picking = false, onDeleted)
     }
-    TextButton(
-        onClick = { split.addOrFocusDiscount(promoLabel) },
-        enabled = split.canAddLine(),
-        modifier = Modifier.heightIn(min = 48.dp),
-    ) {
-        Symbol(Symbols.add, size = 20.dp, tint = MaterialTheme.colorScheme.primary)
-        Text(
-            stringResource(Res.string.receipt_add_discount),
-            modifier = Modifier.padding(start = 8.dp),
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelLarge,
-        )
-    }
-    TextButton(
-        onClick = { split.addOrFocusFee(feeLabel) },
-        enabled = split.canAddLine(),
-        modifier = Modifier.heightIn(min = 48.dp),
-    ) {
-        Symbol(Symbols.add, size = 20.dp, tint = MaterialTheme.colorScheme.primary)
-        Text(
-            stringResource(Res.string.receipt_add_fee),
-            modifier = Modifier.padding(start = 8.dp),
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelLarge,
-        )
-    }
     ReceiptLineSummary(split, currency)
+}
+
+@Composable
+private fun AddLineButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+    val green = MaterialTheme.colorScheme.primary
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.heightIn(min = 48.dp),
+    ) {
+        Symbol(Symbols.add, size = 20.dp, tint = green)
+        Text(
+            label,
+            modifier = Modifier.padding(start = 8.dp),
+            color = green,
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
 }
 
 @Composable

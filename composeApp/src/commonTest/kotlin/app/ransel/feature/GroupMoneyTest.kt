@@ -655,6 +655,7 @@ class ReceiptTest {
 
     @Test
     fun addDiscountOrFeeChoosesMinusOrPlus() {
+        // Two green buttons, not a Diskon/Biaya toggle: each call creates that kind of line.
         val split = ItemSplit.of(
             listOf(ExpenseItemDto("Kopi", 19_000, listOf("a", "b"))),
             memberIds = listOf("a", "b"),
@@ -662,13 +663,17 @@ class ReceiptTest {
         assertTrue(split.addOrFocusDiscount("Promo"))
         val discountAt = split.discountIndexes.single()
         assertTrue(split.isDiscount(discountAt))
+        assertFalse(split.isTax(discountAt))
         split.setAmount(discountAt, 5_000)
         assertEquals(-5_000L, split.lines[discountAt].amountMinor)
         assertTrue(split.addOrFocusFee("PB1"))
         val feeAt = split.taxIndexes.single()
         assertTrue(split.isTax(feeAt))
+        assertFalse(split.isDiscount(feeAt))
         split.setAmount(feeAt, 2_000)
         assertEquals(2_000L, split.lines[feeAt].amountMinor)
+        assertEquals(1, split.discountIndexes.size)
+        assertEquals(1, split.taxIndexes.size)
         assertEquals(16_000L, app.ransel.shared.domain.itemsTotal(split.lines))
     }
 
