@@ -224,14 +224,15 @@ fun ReceiptPhotoSection(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.padding(end = 4.dp, bottom = 4.dp)) {
+                // 48 dp IconButton + offset 12: 32 dp circle edge sits 4 dp outside the thumbnail corner.
+                Box {
                     PhotoThumbnail(
                         bitmap, 80.dp, 80.dp, IrisShape.md,
                         Modifier.clickable(role = Role.Button) { viewing = true }.semantics { contentDescription = description },
                     )
                     IconButton(
                         onClick = { choosing = true },
-                        modifier = Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(48.dp),
+                        modifier = Modifier.align(Alignment.BottomEnd).offset(12.dp, 12.dp).size(48.dp),
                     ) {
                         Box(
                             Modifier.size(32.dp).clip(CircleShape).background(scheme.surface)
