@@ -245,7 +245,7 @@ fun ReceiptPhotoSection(
                         }
                     }
                 }
-                Column(Modifier.weight(1f).height(80.dp), verticalArrangement = Arrangement.Center) {
+                Column(Modifier.weight(1f).height(80.dp), verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
                     Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(
                         // "Gagal diunggah · Coba lagi": the line itself is the retry
