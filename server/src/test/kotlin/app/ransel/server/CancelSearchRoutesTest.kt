@@ -13,6 +13,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -70,7 +71,14 @@ class CancelSearchRoutesTest {
     private val llm = GatedLlm()
     private val ai get() = AiServices(llm, CancelTestPlaces())
 
-    private suspend fun Api.newTrip() = UUID.randomUUID().toString().also { post("/trips", tripJson(it, title = "Bali 4 hari")) }
+    private suspend fun Api.newTrip() = UUID.randomUUID().toString().also {
+        post("/trips", tripJson(it, title = "Bali 4 hari", start = OPEN_TRIP_START, end = OPEN_TRIP_END))
+    }
+
+    /** Fails instead of hanging the suite when the search never reaches the model (e.g. 422 TRIP_ENDED). */
+    private suspend fun awaitModel() {
+        withTimeout(5_000) { llm.started.await() }
+    }
 
     @Test
     fun aCancelWhileTheModelWorksStopsTheSearchAndChargesNothing() = apiTest(ai = ai) {
@@ -80,7 +88,7 @@ class CancelSearchRoutesTest {
         val searchId = UUID.randomUUID().toString()
         coroutineScope {
             val search = async { post("/recommendations", search(tripId, searchId)) }
-            llm.started.await()
+            awaitModel()
             val cancel = delete("/recommendations/searches/$searchId")
             assertEquals(HttpStatusCode.OK, cancel.status)
             assertEquals("true", cancel.data().jsonObject.str("cancelled"))
@@ -133,7 +141,7 @@ class CancelSearchRoutesTest {
         llm.gate = CompletableDeferred()
         coroutineScope {
             val search = async { post("/recommendations", search(tripId, searchId)) }
-            llm.started.await()
+            awaitModel()
             signUp()
             delete("/recommendations/searches/$searchId") // somebody else, same id
             use(me)
@@ -156,7 +164,7 @@ class CancelSearchRoutesTest {
         val searchId = UUID.randomUUID().toString()
         coroutineScope {
             val search = async { post("/recommendations", search(tripId, searchId)) }
-            llm.started.await()
+            awaitModel()
             delete("/recommendations/searches/$searchId")
             assertEquals("SEARCH_CANCELLED", search.await().errorCode())
         }

@@ -8,6 +8,10 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
+/** Explore search answers 422 `TRIP_ENDED` after the last day (WIB). Tests that search need a window still open. */
+internal const val OPEN_TRIP_START = "2099-11-20"
+internal const val OPEN_TRIP_END = "2099-11-23"
+
 internal fun tripJson(id: String = UUID.randomUUID().toString(), title: String = "Bali 4 hari", start: String = "2026-11-20", end: String = "2026-11-23", budget: Long? = 5_000_000, destination: String = "Bali") =
     """{"id":"$id","title":"$title","destination":"$destination","startDate":"$start","endDate":"$end","baseCurrency":"IDR","budgetMinor":${budget ?: "null"}}"""
 
