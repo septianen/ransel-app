@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -159,8 +161,9 @@ fun DocumentPhotoViewer(documentId: String, title: String, source: DocumentPhoto
 
 /**
  * Screens 2, 3, 7 and 8: "Foto struk" in the expense form. Nothing yet = a dashed box ("Lampirkan foto struk", "(opsional)");
- * a photo = a card with its thumbnail, where it is ("Tersimpan di Dokumen trip" / "Menunggu upload" / "Gagal diunggah ·
- * Coba lagi") and "Ganti foto"; a full storage = what to do about it. The status is always a text, not only an icon.
+ * a photo = a card with its thumbnail, title, and where it is ("Tersimpan di Dokumen trip" / "Menunggu upload" /
+ * "Gagal diunggah · Coba lagi"); replace is a 32 dp edit badge on the thumbnail, not a Ganti foto button. A full
+ * storage = what to do about it. The status is always a text, not only an icon.
  */
 @Composable
 fun ReceiptPhotoSection(
@@ -214,16 +217,35 @@ fun ReceiptPhotoSection(
                 else -> stringResource(Res.string.receipt_photo_full_title)
             }
             val description = stringResource(Res.string.receipt_photo_description, title)
+            val replaceLabel = stringResource(Res.string.receipt_photo_replace)
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 104.dp).clip(IrisShape.lg).border(1.dp, scheme.outlineVariant, IrisShape.lg).padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().heightIn(min = 104.dp).clip(IrisShape.lg).border(1.dp, scheme.outlineVariant, IrisShape.lg)
+                    .padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 0.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.Top,
             ) {
-                PhotoThumbnail(
-                    bitmap, 64.dp, 80.dp, IrisShape.sm,
-                    Modifier.clickable(role = Role.Button) { viewing = true }.semantics { contentDescription = description },
-                )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Padded wrap so the 48 dp target is inside hit bounds; circle still 4 dp past the corner.
+                Box {
+                    Box(Modifier.padding(end = 12.dp, bottom = 12.dp)) {
+                        PhotoThumbnail(
+                            bitmap, 80.dp, 80.dp, IrisShape.md,
+                            Modifier.clickable(role = Role.Button) { viewing = true }.semantics { contentDescription = description },
+                        )
+                    }
+                    IconButton(
+                        onClick = { choosing = true },
+                        modifier = Modifier.align(Alignment.BottomEnd).size(48.dp),
+                    ) {
+                        Box(
+                            Modifier.size(32.dp).clip(CircleShape).background(scheme.surface)
+                                .border(1.dp, scheme.outlineVariant, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Symbol(Symbols.edit, size = 18.dp, tint = scheme.primary, contentDescription = replaceLabel)
+                        }
+                    }
+                }
+                Column(Modifier.weight(1f).height(80.dp), verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
                     Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(
                         // "Gagal diunggah · Coba lagi": the line itself is the retry
@@ -236,9 +258,6 @@ fun ReceiptPhotoSection(
                             style = MaterialTheme.typography.bodySmall,
                             color = if (queued?.status == ReceiptUploadStatus.FAILED || queued?.status == ReceiptUploadStatus.FULL) scheme.error else scheme.onSurfaceVariant,
                         )
-                    }
-                    OutlinedButton(onClick = { choosing = true }, modifier = Modifier.heightIn(min = 36.dp)) {
-                        Text(stringResource(Res.string.receipt_photo_replace), style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }

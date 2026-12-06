@@ -42,6 +42,7 @@ import app.ransel.content.stringResource
 import app.ransel.feature.currency.currencySymbol
 import app.ransel.feature.tripform.ThousandsVisualTransformation
 import app.ransel.shared.domain.currencyDecimals
+import app.ransel.shared.domain.itemsTotal
 import app.ransel.shared.dto.TripMemberDto
 import app.ransel.ui.components.IrisTextField
 import app.ransel.ui.components.MemberAvatar
@@ -53,10 +54,13 @@ import app.ransel.ui.symbols.Symbol
 import app.ransel.ui.symbols.Symbols
 import app.ransel.ui.theme.IrisShape
 import ransel.composeapp.generated.resources.Res
+import ransel.composeapp.generated.resources.receipt_add_discount
+import ransel.composeapp.generated.resources.receipt_add_fee
 import ransel.composeapp.generated.resources.receipt_add_item
 import ransel.composeapp.generated.resources.receipt_delete_item
 import ransel.composeapp.generated.resources.receipt_delete_item_cd
 import ransel.composeapp.generated.resources.receipt_edit_line
+import ransel.composeapp.generated.resources.receipt_extras
 import ransel.composeapp.generated.resources.receipt_extras_spread
 import ransel.composeapp.generated.resources.receipt_item_amount
 import ransel.composeapp.generated.resources.receipt_item_deleted
@@ -65,6 +69,9 @@ import ransel.composeapp.generated.resources.receipt_item_name
 import ransel.composeapp.generated.resources.receipt_item_name_error
 import ransel.composeapp.generated.resources.receipt_per_person
 import ransel.composeapp.generated.resources.receipt_per_person_extras
+import ransel.composeapp.generated.resources.receipt_promo
+import ransel.composeapp.generated.resources.receipt_summary_items
+import ransel.composeapp.generated.resources.receipt_total
 
 /**
  * Receipt lines (design "HasilStruk"): a card per line. Tap the name or the amount to edit that part; one line is
@@ -72,6 +79,8 @@ import ransel.composeapp.generated.resources.receipt_per_person_extras
  * before the tax line. No quantity × price, and no second photo: changing a line does not spend a credit.
  *
  * When [picking], each item line shows who shares it. The tax line has no chips.
+ * "+ Tambah diskon" and "+ Tambah biaya" sit in one row under the Promo lines; each button creates that kind
+ * of line (no Diskon/Biaya toggle).
  */
 @Composable
 fun ItemSplitLines(
@@ -81,26 +90,52 @@ fun ItemSplitLines(
     picking: Boolean,
     onDeleted: (message: String, undo: () -> Unit) -> Unit = { _, _ -> },
 ) {
-    val itemIndexes = split.lines.indices.filter { it != split.extrasIndex }
-    val taxIndex = split.extrasIndex.takeIf { it >= 0 }
-    itemIndexes.forEach { index ->
+    val promoLabel = stringResource(Res.string.receipt_promo)
+    val feeLabel = stringResource(Res.string.receipt_extras)
+    split.itemIndexes.forEach { index ->
         LineCard(split, index, currency, members, picking, onDeleted)
     }
-    TextButton(
-        onClick = { split.addOrFocusBlank() },
+    AddLineButton(
+        label = stringResource(Res.string.receipt_add_item),
         enabled = split.canAddLine(),
-        modifier = Modifier.heightIn(min = 48.dp),
-    ) {
-        Symbol(Symbols.add, size = 20.dp, tint = MaterialTheme.colorScheme.primary)
-        Text(
-            stringResource(Res.string.receipt_add_item),
-            modifier = Modifier.padding(start = 8.dp),
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelLarge,
+        onClick = { split.addOrFocusBlank() },
+    )
+    split.discountIndexes.forEach { index ->
+        LineCard(split, index, currency, members, picking = false, onDeleted)
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AddLineButton(
+            label = stringResource(Res.string.receipt_add_discount),
+            enabled = split.canAddLine(),
+            onClick = { split.addOrFocusDiscount(promoLabel) },
+        )
+        AddLineButton(
+            label = stringResource(Res.string.receipt_add_fee),
+            enabled = split.canAddLine(),
+            onClick = { split.addOrFocusFee(feeLabel) },
         )
     }
-    if (taxIndex != null) {
-        LineCard(split, taxIndex, currency, members, picking = false, onDeleted)
+    split.taxIndexes.forEach { index ->
+        LineCard(split, index, currency, members, picking = false, onDeleted)
+    }
+    ReceiptLineSummary(split, currency)
+}
+
+@Composable
+private fun AddLineButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+    val green = MaterialTheme.colorScheme.primary
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.heightIn(min = 48.dp),
+    ) {
+        Symbol(Symbols.add, size = 20.dp, tint = green)
+        Text(
+            label,
+            modifier = Modifier.padding(start = 8.dp),
+            color = green,
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
 }
 
@@ -114,7 +149,7 @@ private fun LineCard(
     onDeleted: (message: String, undo: () -> Unit) -> Unit,
 ) {
     val line = split.lines[index]
-    val extras = index == split.extrasIndex
+    val extras = split.isTax(index) || split.isDiscount(index)
     val deletedMessage = if (line.name.isBlank()) {
         stringResource(Res.string.receipt_item_deleted_generic)
     } else {
@@ -192,7 +227,8 @@ private fun LineEditor(split: ItemSplit, index: Int, currency: String) {
     val nameFocus = remember { FocusRequester() }
     val amountFocus = remember { FocusRequester() }
     var amountText by remember {
-        mutableStateOf(if (line.amountMinor == 0L) "" else amountToInput(line.amountMinor, currency))
+        val shown = kotlin.math.abs(line.amountMinor)
+        mutableStateOf(if (shown == 0L) "" else amountToInput(shown, currency))
     }
     var nameFocused by remember { mutableStateOf(false) }
     var amountFocused by remember { mutableStateOf(false) }
@@ -274,6 +310,42 @@ private fun SharerChips(split: ItemSplit, index: Int, members: List<TripMemberDt
     }
 }
 
+@Composable
+fun ReceiptLineSummary(split: ItemSplit, currency: String) {
+    val scheme = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.receipt_summary_items), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Text(formatMoney(split.itemsSubtotal, currency), style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"))
+        }
+        if (split.discountTotal != 0L) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.receipt_promo), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    formatMoney(split.discountTotal, currency),
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (split.taxTotal != 0L || split.extrasIndex >= 0) {
+            val taxName = split.taxIndexes.map { split.lines[it].name }.firstOrNull { it.isNotBlank() }
+                ?: stringResource(Res.string.receipt_extras)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(taxName, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text(formatMoney(split.taxTotal, currency), style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"))
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.receipt_total), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            Text(
+                formatMoney(itemsTotal(split.lines), currency),
+                style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+            )
+        }
+    }
+}
+
 /** "Bagian tiap orang". A match with the lines is silent: no green or red banner. [name] = how a person is called. */
 @Composable
 fun ItemSplitSummary(
@@ -295,7 +367,7 @@ fun ItemSplitSummary(
                         formatMoney(p.totalMinor, currency),
                         style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                     )
-                    if (p.extrasMinor > 0) {
+                    if (p.extrasMinor != 0L) {
                         Text(
                             stringResource(Res.string.receipt_per_person_extras, formatMoney(p.extrasMinor, currency)),
                             style = MaterialTheme.typography.bodySmall,

@@ -132,7 +132,7 @@ class RecommendationRoutesTest {
         append(""","excludePlaceIds":[${exclude.joinToString(",") { "\"$it\"" }}]}""")
     }
 
-    private suspend fun Api.trip(destination: String = "Bali", start: String = "2026-11-20", end: String = "2026-11-23"): String =
+    private suspend fun Api.trip(destination: String = "Bali", start: String = OPEN_TRIP_START, end: String = OPEN_TRIP_END): String =
         UUID.randomUUID().toString().also { post("/trips", tripJson(it, start = start, end = end, destination = destination)) }
 
 
@@ -424,7 +424,7 @@ class RecommendationRoutesTest {
             assertEquals(listOf("Sawah terasering"), llm.lastExtra)
             assertEquals("Ubud", llm.lastQuery?.destination)
             assertEquals("Ubud", places.lastDestination)
-            assertEquals("2026-11-20", llm.lastQuery?.startDate)
+            assertEquals(OPEN_TRIP_START, llm.lastQuery?.startDate)
         }
     }
 
@@ -451,7 +451,7 @@ class RecommendationRoutesTest {
             assertEquals(HttpStatusCode.OK, post("/recommendations", request(trip, destination = " Solo ")).status)
             assertEquals("Solo", llm.lastQuery?.destination)
             assertEquals("Solo", places.lastDestination)
-            assertEquals("2026-11-20", llm.lastQuery?.startDate, "dates still come from the trip")
+            assertEquals(OPEN_TRIP_START, llm.lastQuery?.startDate, "dates still come from the trip")
             assertEquals("Solo", llm.lastInterestDestination, "the price guide is the one of the searched destination")
             assertEquals("Yogyakarta", get("/trips/$trip").data().jsonObject.getValue("trip").jsonObject.str("destination"))
         }
@@ -655,7 +655,7 @@ class RecommendationRoutesTest {
             while (TestDb.column("SELECT count(*) FROM explore_suggestions_cache").single() == "0" && waited++ < 50) {
                 kotlinx.coroutines.delay(100)
             }
-            get("/explore/suggestions?destination=Flores&month=2026-11")
+            get("/explore/suggestions?destination=Flores&month=$OPEN_TRIP_MONTH")
             assertEquals(1, llm.interestCalls.get(), "and the form then reads them from the cache")
         }
     }

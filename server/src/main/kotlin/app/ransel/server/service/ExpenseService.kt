@@ -126,9 +126,10 @@ object ExpenseService {
     }
 
     /**
-     * With receipt items the amount is their sum in every split mode. Tax is [ExpenseItemDto.isTax], and a receipt
-     * needs one non-tax line above 0. itemsSplit = true replaces the splits with domain.splitByItems. itemsSplit =
-     * false keeps the lines without members and leaves the splits as sent.
+     * With receipt items the amount is their sum in every split mode. Tax is [ExpenseItemDto.isTax], Promo is
+     * [ExpenseItemDto.isDiscount] (negative amount), and a receipt needs one other line above 0. itemsSplit = true
+     * replaces the splits with domain.splitByItems. itemsSplit = false keeps the lines without members and leaves
+     * the splits as sent.
      */
     internal fun withItemSplits(body: ExpenseInput, payer: UUID): ExpenseInput {
         if (body.items.isEmpty()) return body
@@ -136,7 +137,9 @@ object ExpenseService {
             buildMap {
                 if (body.items.size > MAX_ITEMS) put("items", "TOO_MANY")
                 if (body.items.any { it.name.isBlank() || it.name.length > 120 }) put("items", "INVALID_NAME")
-                if (body.items.any { it.amountMinor < 0 }) put("items", "MUST_NOT_BE_NEGATIVE")
+                if (body.items.any { it.isTax && it.isDiscount }) put("items", "INVALID")
+                else if (body.items.any { it.amountMinor < 0 && !it.isDiscount }) put("items", "MUST_NOT_BE_NEGATIVE")
+                else if (body.items.any { it.isDiscount && it.amountMinor >= 0 }) put("items", "MUST_BE_NEGATIVE")
                 if (body.items.any { item -> item.memberIds.any { runCatching { UUID.fromString(it) }.isFailure } }) put("items", "INVALID_UUID")
                 if (!containsKey("items") && !hasChargeableReceiptItem(body.items)) put("items", "TAX_ONLY")
                 else if (!containsKey("items") && body.itemsSplit && body.items.all { it.memberIds.isEmpty() }) put("items", "NO_MEMBERS")
@@ -179,7 +182,13 @@ object ExpenseService {
             .where { ExpenseItems.expenseId inList expenseIds }
             .orderBy(ExpenseItems.sortOrder)
             .groupBy({ it[ExpenseItems.expenseId] }, {
-                ExpenseItemDto(it[ExpenseItems.name], it[ExpenseItems.amountMinor], it[ExpenseItems.memberIds], it[ExpenseItems.isTax])
+                ExpenseItemDto(
+                    it[ExpenseItems.name],
+                    it[ExpenseItems.amountMinor],
+                    it[ExpenseItems.memberIds],
+                    it[ExpenseItems.isTax],
+                    it[ExpenseItems.isDiscount],
+                )
             })
 
     /** Payer rows of the given expenses; an expense with one payer has none. */
@@ -208,6 +217,7 @@ object ExpenseService {
                 this[ExpenseItems.amountMinor] = item.amountMinor
                 this[ExpenseItems.memberIds] = item.memberIds
                 this[ExpenseItems.isTax] = item.isTax
+                this[ExpenseItems.isDiscount] = item.isDiscount
             }
         }
     }

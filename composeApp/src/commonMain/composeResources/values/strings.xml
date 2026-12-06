@@ -1350,6 +1350,12 @@
     <string name="receipt_match">Items match the total</string>
     <string name="receipt_mismatch">Items do not match the total, %1$s apart. Split equally instead, or type it in.</string>
     <string name="receipt_add_item">Add item</string>
+    <string name="receipt_add_discount">Add a discount</string>
+    <string name="receipt_add_fee">Add a fee</string>
+    <string name="receipt_promo">Promo</string>
+    <string name="receipt_summary_items">Item</string>
+    <string name="receipt_total_zero">Total Rp0, there is nothing to split.</string>
+    <string name="receipt_total_negative">Discount exceeds the total. Reduce the discount amount.</string>
     <string name="receipt_item_name">Item name</string>
     <string name="receipt_item_amount">Amount</string>
     <string name="receipt_edit_line">Edit</string>
@@ -2210,6 +2216,11 @@
     <string name="explore_ai_estimate_note">AI estimate, check again before you go</string>
     <string name="explore_safety_line">Ransel is not an operator. Check your licence and buddy before you go.</string>
     <string name="explore_create_trip">Create a trip from here</string>
+    <string name="explore_add_to_trip">Add to existing trip</string>
+    <string name="explore_add_to_trip_title">Choose a trip</string>
+    <string name="explore_add_to_trip_snackbar">Added to %1$s</string>
+    <string name="explore_add_to_trip_empty_title">No trip to add to</string>
+    <string name="explore_add_to_trip_empty_body">Finished trips and trips you can only view are not shown.</string>
     <string name="explore_create_trip_note">You can add the dates later.</string>
     <string name="explore_save">Save</string>
     <string name="explore_saved_snackbar">Saved to Saved ideas · View</string>

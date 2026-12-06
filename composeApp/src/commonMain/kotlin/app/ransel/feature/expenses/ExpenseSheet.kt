@@ -52,6 +52,7 @@ import app.ransel.shared.dto.ExpenseSplitDto
 import app.ransel.shared.dto.TripMemberDto
 import app.ransel.shared.dto.ExpenseDto
 import app.ransel.shared.dto.ExpenseInput
+import app.ransel.shared.domain.itemsRawTotal
 import app.ransel.shared.domain.itemsTotal
 import app.ransel.shared.dto.ExpenseItemDto
 import app.ransel.shared.dto.TripDto
@@ -111,6 +112,8 @@ import ransel.composeapp.generated.resources.action_ok
 import ransel.composeapp.generated.resources.action_save
 import ransel.composeapp.generated.resources.currency_sheet_title
 import ransel.composeapp.generated.resources.expense_amount
+import ransel.composeapp.generated.resources.receipt_total_negative
+import ransel.composeapp.generated.resources.receipt_total_zero
 import ransel.composeapp.generated.resources.expense_change_currency
 import ransel.composeapp.generated.resources.expense_date
 import ransel.composeapp.generated.resources.expense_delete
@@ -222,6 +225,7 @@ fun ExpenseSheet(
     }
     // The amount is the lines in every split mode, including a line the user just fixed. No second scan, no credit.
     val lineSum = itemSplit?.let { itemsTotal(it.lines) }
+    val lineRawSum = itemSplit?.let { itemsRawTotal(it.lines) }
     val typedAmount = parseAmountMinor(amountText, currency)
     val amountMinor = if (itemSplit != null && lineSum != null) {
         amountSavedWithReceiptLines(lineSum, typedAmount, perItem)
@@ -348,8 +352,9 @@ fun ExpenseSheet(
                 onClick = ::save,
                 enabled = when {
                     itemSplit?.linesReady() == false -> false
+                    amountMinor == null || amountMinor <= 0 -> false
                     perItem -> canSave(amountMinor)
-                    else -> split == null || amountMinor == null || split.isValid(amountMinor, currency)
+                    else -> split == null || split.isValid(amountMinor, currency)
                 },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
@@ -378,7 +383,14 @@ fun ExpenseSheet(
             visualTransformation = ThousandsVisualTransformation,
             prefix = currencySymbol(currency),
             placeholder = "0",
-            error = if (amountError) stringResource(Res.string.expense_error_amount) else null,
+            error = when {
+                itemSplit != null && lineRawSum != null && lineRawSum < 0L && itemSplit.linesReady() ->
+                    stringResource(Res.string.receipt_total_negative)
+                itemSplit != null && lineSum != null && lineSum == 0L && itemSplit.linesReady() ->
+                    stringResource(Res.string.receipt_total_zero)
+                amountError -> stringResource(Res.string.expense_error_amount)
+                else -> null
+            },
             keyboardOptions = KeyboardOptions(
                 keyboardType = if (currencyDecimals(currency) == 0) KeyboardType.Number else KeyboardType.Decimal,
             ),
@@ -574,6 +586,17 @@ fun ExpenseSheet(
         // the receipt's lines, also when the split was "Bagi rata" or "Atur nominal" (owner, 30 Oct 2026).
         // The printed total is not stored, so this screen never warns about a mismatch.
         if (itemSplit != null) {
+            Text(
+                stringResource(Res.string.receipt_edit_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            ItemSplitLines(itemSplit, currency, members, picking = perItem && split != null) { message, undoDelete ->
+                scope.launch {
+                    val result = snackbar.showSnackbar(message, actionLabel = undo, duration = SnackbarDuration.Long)
+                    if (result == SnackbarResult.ActionPerformed) undoDelete()
+                }
+            }
             if (split != null) {
                 SplitSection(
                     split, amountMinor, currency, myMemberId,
@@ -589,17 +612,6 @@ fun ExpenseSheet(
                         }
                     },
                 )
-            }
-            Text(
-                stringResource(Res.string.receipt_edit_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            ItemSplitLines(itemSplit, currency, members, picking = perItem && split != null) { message, undoDelete ->
-                scope.launch {
-                    val result = snackbar.showSnackbar(message, actionLabel = undo, duration = SnackbarDuration.Long)
-                    if (result == SnackbarResult.ActionPerformed) undoDelete()
-                }
             }
             if (perItem && split != null) {
                 val you = stringResource(Res.string.shared_you)
