@@ -83,10 +83,11 @@ class AddIdeaToTripViewModelTest {
     fun addingPutsAnUnscheduledItemOnThePickedTrip() = runTest {
         val store = InMemoryStore()
         val tripId = "trip-1"
-        store.trips.value = listOf(trip(tripId, LocalDate(2026, 12, 1), LocalDate(2026, 12, 4)))
+        val start = today().plusDays(1)
+        store.trips.value = listOf(trip(tripId, start, start.plusDays(3)))
         store.items.value = listOf(
             ItineraryItemDto(
-                id = "scheduled", tripId = tripId, dayDate = LocalDate(2026, 12, 1),
+                id = "scheduled", tripId = tripId, dayDate = start,
                 title = "Already on day 1", sortOrder = 1.0,
                 createdAt = stamp, updatedAt = stamp,
             ),
